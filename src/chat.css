@@ -471,3 +471,15 @@
 }
 
 .animated-emoji { display: inline-block; width: 20px; height: 20px; vertical-align: -4px; object-fit: contain; }
+
+.chat-surface { display: contents; }
+
+.case-load-status {
+  position: fixed;
+  z-index: 10;
+  right: 16px;
+  bottom: 88px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--bg-page);
+}

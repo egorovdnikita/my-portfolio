@@ -19,7 +19,9 @@ const systemTheme = (): Theme => (media().matches ? 'dark' : 'light');
 // Тема по умолчанию — как в системе. Выбор вручную запоминается и перекрывает системную
 export function useTheme() {
   const [theme, setTheme] = useState<Theme>(
-    () => (document.documentElement.dataset.theme as Theme | undefined) ?? readStored() ?? systemTheme(),
+    () => typeof document === 'undefined'
+      ? 'dark'
+      : (document.documentElement.dataset.theme as Theme | undefined) ?? readStored() ?? systemTheme(),
   );
 
   useEffect(() => {

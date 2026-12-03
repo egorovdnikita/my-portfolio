@@ -6,7 +6,6 @@
 .chat-app { --chat-area: 100%; }
 .chat-app.sheet-active { --bg-page: var(--bg-page-case); }
 html.is-locked body { background: var(--bg-page-case); }
-.chat-surface { display: contents; }
 .chat-head,
 .compose { right: calc(100% - var(--chat-area)); transition: right 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease; }
 .chat {

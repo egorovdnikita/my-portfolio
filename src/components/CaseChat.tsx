@@ -6,6 +6,7 @@ import { profile } from '../content';
 const API = 'https://case-chat.promminer-pool.workers.dev';
 const MAX_LEN = 200;
 const PAUSE = 400;
+const REQUEST_TIMEOUT_MS = 10_000;
 const SEND_ICON = `${import.meta.env.BASE_URL}assets/chat-send-up.svg`;
 
 type Suggestion = { id: string; text: string };
@@ -56,19 +57,28 @@ export function CaseChat({ caseId, dock }: { caseId: string; dock: HTMLElement |
 
     let reply: Reply;
     const started = Date.now();
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
       const res = await fetch(`${API}/ask`, {
         method: 'POST',
+        signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(entryId ? { caseId, entryId, asked: asked.current } : { caseId, text: q, asked: asked.current }),
       });
-      reply = await res.json();
+      const data = await res.json();
+      if (!Array.isArray(data?.messages) || !data.messages.every((message: unknown) => typeof message === 'string')) {
+        throw new Error('Некорректный ответ чата');
+      }
+      reply = data;
     } catch {
       reply = {
         status: 'limited',
         messages: ['Чат сейчас недоступен'],
         suggestions: [],
       };
+    } finally {
+      window.clearTimeout(timeout);
     }
     await wait(Math.max(0, 600 - (Date.now() - started)));
 

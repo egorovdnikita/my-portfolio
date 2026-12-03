@@ -3,6 +3,9 @@ import { type CaseMedia, type CaseSection, type CaseStudy } from '../cases';
 import { icons } from '../content';
 import { Icon } from './Cards';
 import { CaseChat } from './CaseChat';
+import '../case.css';
+
+export { findCase } from '../cases';
 
 type Props = {
   study: CaseStudy;

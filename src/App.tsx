@@ -1,25 +1,25 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { CasePage } from './components/CasePage';
 import { Icon } from './components/Cards';
 import { calendar, commitsWord, dayLabel } from './contrib';
 import { icons, jobs, links, previews, profile, tools, type Preview } from './content';
-import { findCase } from './cases';
 import { useTheme } from './theme';
 import { useMessageWidth } from './useMessageWidth';
 
 const CASE_CLOSE_MS = 200;
+const caseIds = new Set([previews.cashier.open.caseId, previews.ds.open.caseId]);
 
 // Кейс открывается по адресу #/case/<id>: ссылку можно скопировать и отправить
 const caseFromHash = () => {
   const m = window.location.hash.match(/^#\/case\/([\w-]+)/);
-  return findCase(m ? m[1] : null)?.id ?? null;
+  return m && caseIds.has(m[1]) ? m[1] : null;
 };
 
 /** Сегодняшняя дата; обновляется в полночь и при возврате на вкладку, чтобы подписи дней не устаревали. */
-function useToday() {
-  const [today, setToday] = useState(() => new Date());
+function useToday(initialDay: string) {
+  const [today, setToday] = useState(() => new Date(initialDay + 'T00:00:00'));
   useEffect(() => {
     const sync = () => setToday((prev) => (prev.toDateString() === new Date().toDateString() ? prev : new Date()));
+    sync();
     const now = new Date();
     const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime();
     const timer = window.setTimeout(sync, midnight + 1000);
@@ -126,14 +126,17 @@ function Day({ daysAgo, today, children }: { daysAgo: number; today: Date; child
   );
 }
 
+// React 18 передаёт этот HTML-атрибут в нижнем регистре.
+const previewPriority = { fetchpriority: 'low' };
+
 function PreviewCard({ item, onOpenCase, className = '' }: { item: Preview; onOpenCase: (id: string) => void; className?: string }) {
   const external = !('caseId' in item.open);
   const body = (
     <>
       {/* Грузятся сразу: на медленной сети ленивая загрузка показывала пустые карточки при прокрутке */}
-      <img className="preview-back" src={item.back} alt="" draggable={false} decoding="async" />
+      <img className="preview-back" src={item.back} alt="" draggable={false} decoding="async" {...previewPriority} />
       <span className="preview-card">
-        <img className="preview-img" src={item.image} alt={item.title} draggable={false} decoding="async" />
+        <img className="preview-img" src={item.image} alt={item.title} draggable={false} decoding="async" {...previewPriority} />
         <span className="preview-label">
           {item.label}
           {external && <Icon src={icons.external} size={12} className="icon--white" />}
@@ -215,40 +218,67 @@ function InlineLink({ link, variant }: { link: { label: string; url: string; ico
   );
 }
 
-export default function App() {
-  const today = useToday();
+export default function App({ initialDay }: { initialDay: string }) {
+  const today = useToday(initialDay);
   useTheme();
-  const [caseId, setCaseId] = useState<string | null>(caseFromHash);
+  const [caseId, setCaseId] = useState<string | null>(null);
+  const [caseModule, setCaseModule] = useState<typeof import('./components/CasePage') | null>(null);
+  const [caseLoadFailed, setCaseLoadFailed] = useState(false);
   const [caseClosing, setCaseClosing] = useState(false);
-  const [pageScroll, setPageScroll] = useState(window.scrollY);
-  const study = findCase(caseId);
-  useMessageWidth(caseId);
+  const [pageScroll, setPageScroll] = useState(0);
+  const closeTimer = useRef<number | undefined>(undefined);
+  const study = caseModule?.findCase(caseId);
+  const CasePage = caseModule?.CasePage;
+  useMessageWidth(study?.id ?? null);
+
+  const cancelClose = useCallback(() => {
+    window.clearTimeout(closeTimer.current);
+    closeTimer.current = undefined;
+  }, []);
 
   // Адрес и кнопка «Назад» в браузере управляют открытым кейсом
   useEffect(() => {
     const sync = () => {
-      if (caseFromHash()) setPageScroll(window.scrollY);
+      cancelClose();
+      const id = caseFromHash();
+      if (id) setPageScroll(window.scrollY);
       setCaseClosing(false);
-      setCaseId(caseFromHash());
+      setCaseId(id);
     };
+    sync();
     window.addEventListener('popstate', sync);
     window.addEventListener('hashchange', sync);
     return () => {
+      cancelClose();
       window.removeEventListener('popstate', sync);
       window.removeEventListener('hashchange', sync);
     };
-  }, []);
+  }, [cancelClose]);
+
+  useEffect(() => {
+    if (!caseId || caseModule) return;
+    let active = true;
+    setCaseLoadFailed(false);
+    import('./components/CasePage').then(
+      (module) => { if (active) setCaseModule(module); },
+      () => { if (active) setCaseLoadFailed(true); },
+    );
+    return () => { active = false; };
+  }, [caseId, caseModule]);
 
   const openCase = useCallback((id: string) => {
+    cancelClose();
     setPageScroll(window.scrollY);
     setCaseClosing(false);
     if (caseFromHash() !== id) window.history.pushState(null, '', `#/case/${id}`);
     setCaseId(id);
-  }, []);
+  }, [cancelClose]);
 
   const closeCase = useCallback(() => {
+    if (closeTimer.current !== undefined) return;
     setCaseClosing(true);
-    window.setTimeout(() => {
+    closeTimer.current = window.setTimeout(() => {
+      closeTimer.current = undefined;
       window.history.pushState(null, '', window.location.pathname + window.location.search);
       setCaseId(null);
       setCaseClosing(false);
@@ -256,11 +286,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!study) return;
+    if (!caseId) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeCase();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [study, closeCase]);
+  }, [caseId, closeCase]);
 
   const caseOpen = Boolean(study) && !caseClosing;
   // Под открытым кейсом страница не прокручивается
@@ -400,7 +430,14 @@ export default function App() {
       </div>
 
       </div>
-      {study && <CasePage study={study} closing={caseClosing} onClose={closeCase} />}
+      {study && CasePage && <CasePage study={study} closing={caseClosing} onClose={closeCase} />}
+      {caseId && !caseModule && (
+        <div className="case-load-status" role="status">
+          {caseLoadFailed ? (
+            <>Кейс не загрузился. <button type="button" onClick={() => window.location.reload()}>Обновить страницу</button></>
+          ) : 'Загружаю кейс…'}
+        </div>
+      )}
     </div>
   );
 }
