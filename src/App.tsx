@@ -44,7 +44,7 @@ function dayTitle(daysAgo: number, today: Date) {
   return `${wd.charAt(0).toUpperCase()}${wd.slice(1)}, ${dayMonth.format(d)}`;
 }
 
-const emojiAssets: Record<string, string> = { '🫡': 'salute', '🤖': 'robot', '👀': 'eyes', '🤝': 'handshake' };
+const emojiAssets: Record<string, string> = { '🫡': 'salute', '🤖': 'robot', '🤝': 'handshake' };
 function AnimatedEmoji({ emoji }: { emoji: string }) {
   return <img className="animated-emoji" src={`${import.meta.env.BASE_URL}assets/emoji-${emojiAssets[emoji]}-sm.webp`} alt={emoji} width={20} height={20} loading="lazy" decoding="async" />;
 }
@@ -396,7 +396,7 @@ export default function App({ initialDay }: { initialDay: string }) {
 
         <Day daysAgo={1} today={today}>
           <Bubble>До этого был Ростелеком</Bubble>
-          <Bubble className="bubble--links" reaction={<Reaction emoji="👀" top={-23.49} />}>
+          <Bubble className="bubble--links">
             <span>Делал сайт</span>
             <InlineLink link={links.basis} variant="basis" />
             <span>и платформу</span>
