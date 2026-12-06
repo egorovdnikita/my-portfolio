@@ -203,6 +203,8 @@
 .inline-logo--basis img { width: 19px; height: 20.248px; }
 .inline-logo--lyceum { width: 12px; }
 .inline-logo--lyceum img { width: 12px; height: 20.5px; }
+.inline-logo--wink { width: 12px; }
+.inline-logo--wink img { left: -1px; bottom: -2.46px; width: 14px; height: 18px; }
 .bubble a {
   color: var(--accent-base);
   text-decoration: underline;
@@ -319,13 +321,6 @@
   line-height: 18px;
 }
 
-.preview-row {
-  display: flex;
-  flex-direction: column; /* Wink и Promminer друг под другом: стопки 320 внахлёст на 8, как в макете */
-  gap: 0;
-}
-.preview-row > .preview + .preview { margin-top: -8px;
-}
 
 /* ---------- Кнопка «Написать» ---------- */
 

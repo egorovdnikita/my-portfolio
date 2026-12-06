@@ -52,7 +52,7 @@ test('Главная гидратируется, чат восстанавлив
   const { hydrateRoot } = await import('react-dom/client');
   const container = document.getElementById('root');
   assert.match(container.textContent, /Привет! Я Никита/);
-  assert.equal(container.querySelectorAll('img[fetchpriority="low"]').length, 8);
+  assert.equal(container.querySelectorAll('img[fetchpriority="low"]').length, 4);
   const hydrationErrors = [];
   const root = hydrateRoot(container, createElement(App, { initialDay: container.dataset.renderDay }), {
     onRecoverableError: error => hydrationErrors.push(error),

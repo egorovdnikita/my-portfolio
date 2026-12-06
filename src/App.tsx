@@ -205,7 +205,7 @@ function Contributions() {
 }
 
 /** Ссылка с логотипом перед ней; логотип и слово не разрываются переносом. */
-function InlineLink({ link, variant }: { link: { label: string; url: string; icon: string }; variant: 'basis' | 'lyceum' }) {
+function InlineLink({ link, variant }: { link: { label: string; url: string; icon: string }; variant: 'basis' | 'lyceum' | 'wink' }) {
   return (
     <span className="inline-link">
       <span className={`inline-logo inline-logo--${variant}`} aria-hidden>
@@ -314,7 +314,7 @@ export default function App({ initialDay }: { initialDay: string }) {
       </header>
 
       <main className="chat">
-        <Day daysAgo={7} today={today}>
+        <Day daysAgo={6} today={today}>
           <Bubble>Привет! Я Никита, продуктовый дизайнер 👋</Bubble>
           <Bubble>Рад, что заглянули</Bubble>
           <Bubble>Расскажу о себе коротко, как в чате</Bubble>
@@ -323,7 +323,7 @@ export default function App({ initialDay }: { initialDay: string }) {
           </Bubble>
         </Day>
 
-        <Day daysAgo={6} today={today}>
+        <Day daysAgo={5} today={today}>
           <Bubble>Немного об опыте</Bubble>
           {jobs.map((job) => (
             <Bubble key={job.company} className="bubble--job">
@@ -338,7 +338,7 @@ export default function App({ initialDay }: { initialDay: string }) {
           </Bubble>
         </Day>
 
-        <Day daysAgo={5} today={today}>
+        <Day daysAgo={4} today={today}>
           <Bubble>
             По вечерам собираю <Fx kind="flip">приложения с AI</Fx>
           </Bubble>
@@ -370,7 +370,7 @@ export default function App({ initialDay }: { initialDay: string }) {
           </Bubble>
         </Day>
 
-        <Day daysAgo={4} today={today}>
+        <Day daysAgo={3} today={today}>
           <Bubble>Давайте покажу, что делаю сейчас 👇</Bubble>
           <PreviewCard item={previews.cashier} onOpenCase={openCase} className="preview--case" />
           <Bubble>Это касса: пополнение и вывод</Bubble>
@@ -380,7 +380,7 @@ export default function App({ initialDay }: { initialDay: string }) {
           <Bubble>Но риски видны до отправки денег</Bubble>
         </Day>
 
-        <Day daysAgo={3} today={today}>
+        <Day daysAgo={2} today={today}>
           <PreviewCard item={previews.ds} onOpenCase={openCase} className="preview--case" />
           <Bubble>А это дизайн-система для 4 брендов</Bubble>
           <Bubble>
@@ -388,29 +388,20 @@ export default function App({ initialDay }: { initialDay: string }) {
           </Bubble>
         </Day>
 
-        <Day daysAgo={2} today={today}>
+        <Day daysAgo={1} today={today}>
           <Bubble>До этого был Ростелеком</Bubble>
-          <Bubble className="bubble--links">
+          <Bubble className="bubble--links" reaction={<Reaction emoji="👀" top={-23.49} />}>
             <span>Делал сайт</span>
             <InlineLink link={links.basis} variant="basis" />
-          </Bubble>
-          <Bubble className="bubble--links" reaction={<Reaction emoji="👀" top={-23.49} />}>
-            <span>И раздел с экзаменами в</span>
+            <span>и платформу</span>
             <InlineLink link={links.lyceum} variant="lyceum" />
           </Bubble>
           <Bubble>
             Оба кейса — на <Fx kind="flip">Behance</Fx>
           </Bubble>
-        </Day>
-
-        <Day daysAgo={1} today={today}>
-          <div className="preview-row">
-            <PreviewCard item={previews.wink} onOpenCase={openCase} className="preview--nda" />
-            <PreviewCard item={previews.promminer} onOpenCase={openCase} className="preview--nda" />
-          </div>
-          <Bubble>Ещё были стриминг и майнинг</Bubble>
-          <Bubble>
-            Детали — <Fx kind="ripple">под NDA</Fx> 🤫
+          <Bubble className="bubble--links">
+            <span>И стриминговый сервис</span>
+            <InlineLink link={links.wink} variant="wink" />
           </Bubble>
         </Day>
 
