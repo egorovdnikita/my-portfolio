@@ -205,6 +205,8 @@
 .inline-logo--lyceum img { width: 12px; height: 20.5px; }
 .inline-logo--wink { width: 12px; }
 .inline-logo--wink img { left: -1px; bottom: -2.46px; width: 14px; height: 18px; }
+.bubble--icon { display: flex; align-items: center; gap: 6px; padding-right: 8px; }
+.bubble--icon > img { display: block; flex-shrink: 0; width: 18px; height: 18px; }
 .bubble a {
   color: var(--accent-base);
   text-decoration: underline;

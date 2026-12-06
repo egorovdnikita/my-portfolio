@@ -354,11 +354,14 @@ export default function App({ initialDay }: { initialDay: string }) {
               ))}
             </span>
           </Bubble>
-          <Bubble>
-            Выкладываю их на{' '}
-            <a href={links.github.url} target="_blank" rel="noreferrer">
-              {links.github.label}
-            </a>
+          <Bubble className="bubble--icon">
+            <span>
+              Выкладываю их на{' '}
+              <a href={links.github.url} target="_blank" rel="noreferrer">
+                {links.github.label}
+              </a>
+            </span>
+            <img src={links.github.icon} alt="" width={18} height={18} draggable={false} />
           </Bubble>
           <Bubble reaction={<Reaction emoji="🤖" right={-19} top={-22.95} />}>А ещё люблю участвовать в хакатонах</Bubble>
           <Bubble>Кстати</Bubble>
