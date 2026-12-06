@@ -54,5 +54,5 @@ export const links = {
   lyceum: { label: 'Лицей', url: BEHANCE.lyceum, icon: asset('chat-lyceum.svg') },
   wink: { label: 'Wink Музыка', url: 'https://wink.ru', icon: asset('chat-wink.svg') },
   github: { label: 'GitHub', url: 'https://github.com/egorovdnikita', icon: asset('chat-github.svg') },
-  workspace: { label: 'Workspace.ru', url: 'https://workspace.ru/' },
+  workspace: { label: 'Workspace.ru', url: 'https://workspace.ru/', icon: asset('chat-workspace.svg') },
 };

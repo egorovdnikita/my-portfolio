@@ -365,11 +365,14 @@ export default function App({ initialDay }: { initialDay: string }) {
           </Bubble>
           <Bubble reaction={<Reaction emoji="🤖" right={-19} top={-22.95} />}>А ещё люблю участвовать в хакатонах</Bubble>
           <Bubble>Кстати</Bubble>
-          <Bubble>
-            Выигрывал дизайн-конкурс{' '}
-            <a href={links.workspace.url} target="_blank" rel="noreferrer">
-              {links.workspace.label}
-            </a>
+          <Bubble className="bubble--icon">
+            <span>
+              Выигрывал дизайн-конкурс{' '}
+              <a href={links.workspace.url} target="_blank" rel="noreferrer">
+                {links.workspace.label}
+              </a>
+            </span>
+            <img src={links.workspace.icon} alt="" width={18} height={18} draggable={false} />
           </Bubble>
         </Day>
 
