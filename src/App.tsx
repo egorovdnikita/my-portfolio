@@ -266,6 +266,26 @@ export default function App({ initialDay }: { initialDay: string }) {
     return () => { active = false; };
   }, [caseId, caseModule]);
 
+  // Код кейса подгружается заранее, когда главная уже загрузилась и браузер свободен: кейс открывается без задержки
+  useEffect(() => {
+    if (caseModule) return;
+    let active = true;
+    let idle: number | undefined;
+    const prefetch = () => {
+      const run = () => import('./components/CasePage').then((module) => { if (active) setCaseModule(module); }, () => {});
+      idle = typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(run, { timeout: 3000 }) : setTimeout(run, 1500);
+    };
+    if (document.readyState === 'complete') prefetch();
+    else window.addEventListener('load', prefetch, { once: true });
+    return () => {
+      active = false;
+      window.removeEventListener('load', prefetch);
+      if (idle === undefined) return;
+      if (typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idle);
+      else clearTimeout(idle);
+    };
+  }, [caseModule]);
+
   const openCase = useCallback((id: string) => {
     cancelClose();
     setPageScroll(window.scrollY);
@@ -428,11 +448,10 @@ export default function App({ initialDay }: { initialDay: string }) {
 
       </div>
       {study && CasePage && <CasePage study={study} closing={caseClosing} onClose={closeCase} />}
-      {caseId && !caseModule && (
+      {/* Пока код кейса догружается, ничего не показываем; сообщение — только если загрузка сорвалась */}
+      {caseId && !caseModule && caseLoadFailed && (
         <div className="case-load-status" role="status">
-          {caseLoadFailed ? (
-            <>Кейс не загрузился. <button type="button" onClick={() => window.location.reload()}>Обновить страницу</button></>
-          ) : 'Загружаю кейс…'}
+          Кейс не загрузился. <button type="button" onClick={() => window.location.reload()}>Обновить страницу</button>
         </div>
       )}
     </div>
