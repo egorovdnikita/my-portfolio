@@ -45,7 +45,7 @@ export type Preview = {
 };
 
 export const previews = {
-  cashier: { title: 'Касса казино', label: 'igaming.com', image: asset('chat-cashier-v5.webp'), back: asset('chat-cashier-back.webp'), open: { caseId: '1win-product' } },
+  cashier: { title: 'Касса казино', label: 'igaming.com', image: asset('chat-cashier-v6.webp'), back: asset('chat-cashier-back.webp'), open: { caseId: '1win-product' } },
   ds: { title: 'Дизайн-система', label: 'whitelabel.com', image: asset('chat-ds-v5.webp'), back: asset('chat-ds-back.webp'), open: { caseId: '1win' } },
 } satisfies Record<string, Preview>;
 

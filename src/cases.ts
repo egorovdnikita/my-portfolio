@@ -126,7 +126,7 @@ const cashier: CaseStudy = {
     {
       label: 'A/B-тест',
       question: 'Быстрый или стандартный вывод?',
-      media: [{ media: 'image', src: asset('case-product-ab.webp'), alt: 'Вывод: быстрый и стандартный', ratio: RATIO }],
+      media: [{ media: 'image', src: asset('case-product-ab-v2.webp'), alt: 'Вывод: быстрый и стандартный', ratio: RATIO }],
       answers: [
         'Хотели переложить часть комиссии на пользователя',
         'Тест вёл дизайнер команды под моим руководством',
