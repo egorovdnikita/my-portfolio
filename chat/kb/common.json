@@ -98,9 +98,8 @@
       ],
       "specific": {
         "Это AI?": [
-          "Здесь отвечает бот",
-          "AI помогает найти похожий вопрос в базе",
-          "Сам ответ написан заранее"
+          "AI помогает боту найти похожий вопрос",
+          "Сами ответы написаны заранее"
         ],
         "Ты живой человек?": [
           "Сейчас вам отвечает бот Никиты",
@@ -191,7 +190,8 @@
       },
       "related": [],
       "starter": false,
-      "telegram": true
+      "telegram": true,
+      "brief": "Здесь можно связаться с Никитой напрямую"
     },
     {
       "id": "cool",
@@ -277,7 +277,8 @@
         ]
       },
       "related": [],
-      "starter": false
+      "starter": false,
+      "brief": "Я четыре года в продуктовом дизайне"
     },
     {
       "id": "side-projects",
@@ -306,7 +307,8 @@
         ]
       },
       "related": [],
-      "starter": false
+      "starter": false,
+      "brief": "В свободное время я делаю приложения с AI"
     },
     {
       "id": "hackathons",
@@ -427,7 +429,8 @@
         ]
       },
       "related": [],
-      "starter": false
+      "starter": false,
+      "brief": "Бот подбирает готовый ответ по смыслу вопроса"
     },
     {
       "id": "english",
@@ -533,7 +536,8 @@
       "related": [
         "contact"
       ],
-      "starter": false
+      "starter": false,
+      "brief": "Живу в Москве и работаю удалённо"
     },
     {
       "id": "education",
@@ -635,8 +639,8 @@
       ],
       "specific": {
         "Что такое Базис и Лицей?": [
-          "Для «Базиса» я делал сайт",
-          "Для платформы «Лицей» — раздел экзаменов"
+          "«Базис» — сайт, «Лицей» — учебная платформа",
+          "В «Лицее» я проектировал раздел экзаменов"
         ]
       },
       "related": [
@@ -701,7 +705,8 @@
         "Ты Senior?": [
           "Да, я ведущий продуктовый дизайнер уровня Senior"
         ]
-      }
+      },
+      "brief": "Я ведущий продуктовый дизайнер"
     },
     {
       "id": "looking-for",
@@ -787,7 +792,8 @@
         "side-projects",
         "about-site"
       ],
-      "starter": false
+      "starter": false,
+      "brief": "Работаю с Codex, Claude и своим плагином для Figma"
     },
     {
       "id": "about-site",
@@ -806,7 +812,8 @@
         "about-bot",
         "ai-tools"
       ],
-      "starter": false
+      "starter": false,
+      "brief": "Я собрал портфолио на React и TypeScript"
     },
     {
       "id": "why-chat",
@@ -1031,7 +1038,8 @@
         "position",
         "strengths"
       ],
-      "starter": false
+      "starter": false,
+      "brief": "Я вёл команду из пяти дизайнеров"
     },
     {
       "id": "joke",
@@ -1127,7 +1135,8 @@
         ]
       ],
       "related": [],
-      "starter": false
+      "starter": false,
+      "brief": "Проектирую кассу и развиваю дизайн-систему"
     },
     {
       "id": "work-process",
@@ -1149,7 +1158,8 @@
         ]
       ],
       "related": [],
-      "starter": false
+      "starter": false,
+      "brief": "Начинаю с того, где у людей возникают трудности"
     },
     {
       "id": "more-detail",
@@ -1224,7 +1234,8 @@
         ]
       },
       "related": [],
-      "starter": false
+      "starter": false,
+      "brief": "Сайт на React и TypeScript, чат на Cloudflare"
     },
     {
       "id": "figma-cost",

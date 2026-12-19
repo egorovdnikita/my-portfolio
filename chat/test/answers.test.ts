@@ -130,3 +130,52 @@ test('Все продолжения ведут к доступным ответ�
     }
   }
 });
+
+test('Благодарность сохраняет тему, а поправка меняет её', () => {
+  const [cashier, design] = cases;
+  assert.equal(directReply(cashier, 'А что в итоге?', ['ab-test', 'thanks'])?.entryId, 'ab-result');
+  assert.equal(directReply(design, 'А подробнее?', ['role', 'cool', 'ok'])?.entryId, 'designops');
+  assert.equal(directReply(design, 'Нет, я про команду', ['process'])?.entryId, 'team');
+  assert.equal(directReply(design, 'Я имела в виду архитектуру', ['team'])?.entryId, 'architecture');
+  assert.equal(directReply(cashier, 'Нет, я про сроки', ['team'])?.entryId, 'period');
+  assert.equal(directReply(design, 'Нет, я про курс доллара', ['team']), undefined);
+});
+
+test('Краткий ответ сохраняет суть и не обрывает фразу на полуслове', () => {
+  for (const kb of cases) {
+    const summary = directReply(kb, 'В двух словах, что это за проект?', [])!;
+    assert.deepEqual(summary.messages, [kb.entries.find((e) => e.id === 'what-is')!.brief]);
+    for (const entry of kb.entries.filter((e) => e.brief)) {
+      assert.ok(!entry.draft && entry.brief!.trim().length > 0 && entry.brief!.length <= 52, entry.id);
+      assert.doesNotMatch(entry.brief!, /1win|jetton|tonplay|https?:|@|\n|Telegram/i);
+      const shorter = directReply(kb, 'А если коротко?', [entry.id, 'thanks']);
+      assert.deepEqual(shorter?.messages, [entry.brief], entry.id);
+    }
+  }
+  assert.match(directReply(cases[0], 'Кратко, кто вёл тест?', [])!.messages[0], /дизайнер/);
+});
+
+test('Два вопроса получают два ответа по порядку, уточнение относится ко второму', () => {
+  const [cashier, design] = cases;
+  for (const kb of cases) {
+    const pair = directReply(kb, 'Привет! Какая была задача и что в итоге?', [])!;
+    const result = kb === cashier ? 'growth-proof' : 'result';
+    assert.deepEqual(pair.messages, ['goal', result].map((id) => kb.entries.find((e) => e.id === id)!.brief));
+    assert.equal(pair.entryId, result);
+    assert.equal(directReply(kb, 'А как измеряли?', [pair.entryId])?.entryId, kb === cashier ? 'rollout' : 'measure');
+    for (const q of ['Кем ты работаешь? Какая у тебя зарплата?', 'Какая была цель и какой уровень английского?', 'Какой уровень английского? Кто был в команде?']) {
+      assert.equal(directReply(kb, q, [])?.status, 'personal', q);
+    }
+    assert.equal(directReply(kb, 'В чём была проблема и кто выиграл чемпионат?', []), undefined);
+  }
+  const experiment = directReply(cashier, 'Кто вёл тест? И что в итоге?', [])!;
+  assert.match(experiment.messages[0], /дизайнер/);
+  assert.match(experiment.messages[1], /бесплатный вывод/);
+  assert.equal(experiment.entryId, 'ab-result');
+  const scale = directReply(cashier, 'Сколько способов оплаты и сколько валют поддерживает?', [])!;
+  assert.match(scale.messages[0], /40/);
+  assert.match(scale.messages[1], /8 валют/);
+  assert.equal(directReply(design, 'Сколько брендов и стран?', [])?.entryId, 'scale');
+  assert.equal(directReply(design, 'Что такое Базис и Лицей?', [])?.entryId, 'rostelecom-cases');
+  assert.equal(directReply(design, 'Твоя роль и как связаться?', [])?.telegram, true);
+});

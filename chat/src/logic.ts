@@ -1,7 +1,7 @@
 // Логика бота без зависимостей от Cloudflare: проверки, запретные темы, выбор ответа по близости.
 // Бот ничего не генерирует — только отдаёт готовые ответы из базы.
 
-import { topicFor } from './dialogue.ts';
+import { lastSubject, topicFor } from './dialogue.ts';
 
 /** answer и variants — разные формулировки одного ответа; draft — додумано, ждёт проверки Никиты */
 export type Entry = {
@@ -9,6 +9,8 @@ export type Entry = {
   questions: string[];
   answer: string[];
   variants?: string[][];
+  /** Самостоятельное резюме для просьбы ответить кратко или для двух вопросов сразу. */
+  brief?: string;
   /** Точный ответ на отдельный вопрос внутри темы. Ключ совпадает со строкой из questions. */
   specific?: Record<string, string[]>;
   related: string[];
@@ -174,33 +176,60 @@ export function questionBody(text: string): string {
     .replace(/^никита(?:[,!\s]+|$)/iu, '')
     .replace(/^(?:а |и )?(?:подскажите|подскажи|скажите|скажи|можешь подсказать)[,!.?\s]+/iu, '')
     .replace(/^(?:можешь|можете) рассказать /iu, 'расскажи ')
+    .replace(/^(?:нет[,!\s]+)?я (?:имел[аи]? в виду |спрашивал[аи]? |(?=про ))/iu, '')
+    .replace(/^(?:понятно|хорошо|ок)[,!.?]+\s*/iu, '')
     .replace(/^пожалуйста[,!.?\s]+/iu, '')
     .replace(/[,\s]+пожалуйста[!?.,\s]*$/iu, '')
     .trim();
   return /\p{L}/u.test(body) ? body : text;
 }
 
-/** Явные запреты и черновики приоритетнее любого продолжения диалога. */
-export function directReply(kb: Kb, text: string, asked: string[]): Reply | undefined {
+const briefRequest = /^(?:(?:можно|давай|если|скажи|расскажи) )?(?:коротко|кратко|покороче|вкратце|в двух словах|одним предложением)(?: |$)/;
+
+function singleReply(kb: Kb, text: string, asked: string[], compact = false): Reply | undefined {
   const raw = questionKey(text);
-  const key = questionKey(questionBody(text)).replace(/^(?:а|и) /, '');
+  const body = questionKey(questionBody(text)).replace(/^(?:а|и) /, '');
+  const key = body.replace(briefRequest, '');
   if (forbiddenByWords(text) || restricted.has(raw) || restricted.has(key)) return personal();
   const index = questionsOf(kb);
   const exact = index.get(raw) ?? index.get(key);
   if (exact?.entry.draft) return personal();
-  // Внутри рассказа об эксперименте «Что в итоге?» означает результат теста.
-  const contextual = asked.length && ['more-detail', 'growth-proof', 'result'].includes(exact?.entry.id ?? '');
-  if (exact && !contextual) {
-    return answerOf(kb, exact.entry, asked, { score: 1, questionIndex: exact.questionIndex });
-  }
+
+  // «Что в итоге?» может относиться к эксперименту, а «если коротко?» — к предыдущей теме.
   const short = key.replace(/[‐‑–—-]/g, ' ').replace(/\s+/g, ' ')
     .replace(/(^| )[аa][ /]?[бbв](?= |$)/g, '$1a/b');
-  const topic = topicFor(kb.caseId, short, asked);
-  const next = topic ? kb.entries.find((e) => e.id === topic && !e.draft) : undefined;
-  const entry = next ?? exact?.entry;
+  const contextual = asked.length && ['more-detail', 'growth-proof', 'result'].includes(exact?.entry.id ?? '');
+  let entry = exact?.entry;
+  if (!entry || contextual) {
+    const topic = !key && body ? lastSubject(asked) ?? 'what-is' : topicFor(kb.caseId, short, asked);
+    entry = kb.entries.find((e) => e.id === topic && !e.draft) ?? entry;
+  }
   if (!entry) return undefined;
   const questionIndex = exact?.entry === entry ? exact.questionIndex : undefined;
-  return answerOf(kb, entry, asked, { score: 1, questionIndex });
+  const reply = answerOf(kb, entry, asked, { score: 1, questionIndex });
+  if (compact || body !== key) {
+    // В частном ответе первая фраза уже отвечает на вопрос, резюме всей темы может быть не к месту.
+    const specific = questionIndex !== undefined && entry.specific?.[entry.questions[questionIndex]];
+    if (specific) reply.messages = [specific[0]];
+    else if (entry.brief) reply.messages = [entry.brief];
+  }
+  return reply;
+}
+
+/** Вопросы одной записи со словом «и» не разделяем. Пару собираем только из двух известных ответов. */
+export function directReply(kb: Kb, text: string, asked: string[]): Reply | undefined {
+  const whole = singleReply(kb, text, asked);
+  if (whole) return whole;
+  const body = questionBody(text).replace(/[?!.]+$/, '');
+  const parts = /[?;]/.test(body) ? body.split(/[?;]+\s*/) : body.split(/,?\s+(?:и|а)\s+/iu);
+  if (parts.length !== 2 || parts.some((part) => !part.trim())) return undefined;
+  const first = singleReply(kb, parts[0], asked, true);
+  const second = singleReply(kb, parts[1], first?.entryId ? [...asked, first.entryId] : asked, true);
+  if (first?.status === 'personal' || second?.status === 'personal') return personal();
+  if (!first || !second || !first.entryId || !second.entryId) return undefined;
+  const messages = [...new Set([...first.messages, ...second.messages])];
+  if (messages.length > 3) return undefined;
+  return { ...second, messages, telegram: first.telegram || second.telegram };
 }
 
 /** Решение по близости: уверенно — ответ; близко — ответ по ближайшей теме с уточнением; иначе — «спросите лично» */
