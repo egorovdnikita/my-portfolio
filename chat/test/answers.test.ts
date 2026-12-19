@@ -108,10 +108,13 @@ test('Повторный ответ меняет формулировку, а п
     assert.equal(second.entryId, 'role');
     assert.notDeepEqual(first.messages, second.messages);
     assert.ok(!first.telegram);
+    for (const q of ['Как с тобой связаться?', 'Готов к интервью?', 'Берёшь фриланс?', 'Готов к тестовому?']) {
+      assert.equal(directReply(kb, q, [])?.telegram, true, q);
+    }
     for (const entry of kb.entries.filter((e) => !e.draft)) {
-      if (/Telegram|лично|на созвоне/i.test([entry.answer, ...(entry.variants ?? [])].flat().join(' '))) {
-        assert.equal(answerOf(kb, entry, []).telegram, true, entry.id);
-      }
+      const copy = [entry.answer, ...(entry.variants ?? [])].flat().join(' ');
+      if (/лично|на созвоне/i.test(copy)) assert.equal(answerOf(kb, entry, []).telegram, true, entry.id);
+      if (entry.telegram) assert.doesNotMatch(copy, /Telegram/i, entry.id);
     }
   }
 });

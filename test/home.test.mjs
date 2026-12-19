@@ -51,7 +51,7 @@ test('Главная гидратируется, чат восстанавлив
       const contact = body.text === contactQuestion;
       return Response.json({
         status: 'answer', entryId: contact ? 'contact' : 'role', telegram: contact, suggestions: [],
-        messages: [contact ? 'Напиши мне в Telegram' : roleReply],
+        messages: [contact ? 'По ссылке откроется личный чат с Никитой' : roleReply],
       });
     }
     return new Promise((_, reject) => {
