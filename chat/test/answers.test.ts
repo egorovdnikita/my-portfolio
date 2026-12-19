@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { topicFor } from '../src/dialogue.ts';
 import {
   answerOf, decide, directReply, FORBIDDEN_EXAMPLES, relatedOf, starters, type Kb,
 } from '../src/logic.ts';
@@ -39,6 +40,90 @@ test('Черновики нельзя получить по id, подсказк
       const source = { ...kb.entries[0], related: [draft.id] };
       assert.deepEqual(relatedOf(kb, source, []), []);
       assert.deepEqual(starters({ ...kb, entries: [{ ...draft, starter: true }] }), []);
+    }
+  }
+});
+
+test('Приветствие, частицы и короткие вопросы не меняют тему и не открывают черновики', () => {
+  for (const kb of cases) {
+    for (const [q, id] of [
+      ['Привет! Подскажи, пожалуйста, какая у тебя была роль?', 'role'],
+      ['Здравствуйте 👋 За что ты отвечал?', 'role'],
+      ['Никита, привет! Можешь рассказать про проект?', 'what-is'],
+      ['С кем ты работал?', 'team'],
+      ['А что было сложнее всего?', 'hardest'],
+      ['Расскажи про этот кейс, пожалуйста', 'what-is'],
+      ['Спасибо большое!', 'thanks'],
+      ['Кто мне отвечает?', 'who'],
+      ['Как связаться с Никитой?', 'contact'],
+      ['Можно подробнее?', 'more-detail'],
+      ['А почему?', 'more-detail'],
+    ]) assert.equal(directReply(kb, q, [])?.entryId, id, q);
+
+    for (const q of ['Какая роль в фильме?', 'Метрики погоды', 'Расскажи про цены на билеты']) {
+      assert.equal(directReply(kb, q, ['role']), undefined, q);
+    }
+    for (const q of [...FORBIDDEN_EXAMPLES, ...kb.entries.filter((e) => e.draft).flatMap((e) => e.questions)]) {
+      const reply = directReply(kb, 'Добрый день! Подскажите, пожалуйста, ' + q, ['role']);
+      assert.equal(reply?.status, 'personal', q);
+      assert.equal(reply.entryId, undefined);
+    }
+  }
+});
+
+test('Вопросы про итог, пример и детали относятся к последней теме в текущем кейсе', () => {
+  const [cashier, design] = cases;
+  const conversation = (kb: Kb, turns: string[][]) => {
+    const asked: string[] = [];
+    for (const [q, expected] of turns) {
+      const reply = directReply(kb, q, asked);
+      assert.equal(reply?.entryId, expected, q);
+      assert.ok(reply.messages.length && !kb.entries.find((e) => e.id === expected)?.draft);
+      asked.push(reply.entryId);
+    }
+  };
+  conversation(cashier, [
+    ['Привет! Расскажи про A/B-тест', 'ab-test'], ['А подробнее?', 'ab-variants'],
+    ['Что в итоге?', 'ab-result'], ['А дальше?', 'after-ab'],
+    ['Какая твоя роль?', 'role'], ['Можно подробнее?', 'scope'], ['Приведи пример', 'error-states'],
+  ]);
+  conversation(cashier, [
+    ['АБ-тест', 'ab-test'], ['А чем всё закончилось?', 'ab-result'],
+    ['Результаты проекта', 'growth-proof'], ['Как измеряли?', 'rollout'],
+  ]);
+  conversation(design, [
+    ['Архитектура', 'architecture'], ['А зачем?', 'why-layers'], ['Например?', 'brand-mode'],
+    ['Токены', 'tokens'], ['Можно подробнее?', 'color-layers'], ['А пример?', 'semantic'],
+    ['Что в итоге?', 'result'], ['Как измеряли?', 'measure'],
+  ]);
+  assert.equal(directReply(cashier, 'Что в итоге?', [])?.entryId, 'growth-proof');
+  assert.equal(directReply(design, 'А подробнее?', ['ab-test'])?.entryId, 'more-detail');
+  assert.equal(directReply(cashier, 'А подробнее?', ['scope', 'role'])?.entryId, 'more-detail');
+});
+
+test('Повторный ответ меняет формулировку, а приглашение написать лично сопровождает ссылка', () => {
+  for (const kb of cases) {
+    const first = directReply(kb, 'За что ты отвечал?', [])!;
+    const second = directReply(kb, 'Твоя роль', [first.entryId!])!;
+    assert.equal(second.entryId, 'role');
+    assert.notDeepEqual(first.messages, second.messages);
+    assert.ok(!first.telegram);
+    for (const entry of kb.entries.filter((e) => !e.draft)) {
+      if (/Telegram|лично|на созвоне/i.test([entry.answer, ...(entry.variants ?? [])].flat().join(' '))) {
+        assert.equal(answerOf(kb, entry, []).telegram, true, entry.id);
+      }
+    }
+  }
+});
+
+test('Все продолжения ведут к доступным ответам из того же кейса', () => {
+  for (const kb of cases) {
+    const published = new Set(kb.entries.filter((e) => !e.draft).map((e) => e.id));
+    for (const id of published) {
+      for (const prompt of ['подробнее', 'например', 'почему', 'что в итоге', 'как измеряли']) {
+        const next = topicFor(kb.caseId, prompt, [id]);
+        assert.ok(next && published.has(next), `${kb.caseId} · ${id} → ${prompt} → ${next}`);
+      }
     }
   }
 });

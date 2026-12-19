@@ -93,7 +93,7 @@
       "variants": [
         [
           "Я бот Никиты",
-          "Самому Никите можно написать в Telegram"
+          "Отвечаю по материалам его кейсов"
         ]
       ],
       "related": [],
@@ -166,7 +166,8 @@
         ]
       ],
       "related": [],
-      "starter": false
+      "starter": false,
+      "telegram": true
     },
     {
       "id": "cool",
@@ -661,7 +662,8 @@
       "related": [
         "remote"
       ],
-      "starter": false
+      "starter": false,
+      "telegram": true
     },
     {
       "id": "age",
@@ -780,7 +782,8 @@
       "related": [
         "experience"
       ],
-      "starter": false
+      "starter": false,
+      "telegram": true
     },
     {
       "id": "start-date",
@@ -796,7 +799,8 @@
         "contact",
         "open-to-work"
       ],
-      "starter": false
+      "starter": false,
+      "telegram": true
     },
     {
       "id": "interview",
@@ -813,7 +817,8 @@
       "related": [
         "contact"
       ],
-      "starter": false
+      "starter": false,
+      "telegram": true
     },
     {
       "id": "test-task",
@@ -829,7 +834,8 @@
       "related": [
         "interview"
       ],
-      "starter": false
+      "starter": false,
+      "telegram": true
     },
     {
       "id": "freelance",
@@ -844,7 +850,8 @@
       "related": [
         "contact"
       ],
-      "starter": false
+      "starter": false,
+      "telegram": true
     },
     {
       "id": "nda",

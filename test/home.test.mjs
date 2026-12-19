@@ -39,8 +39,21 @@ test('Главная гидратируется, чат восстанавлив
   const setTimeout = window.setTimeout.bind(window);
   window.setTimeout = (fn, ms) => setTimeout(fn, ms === 10_000 ? 10 : ms);
   let timedOut = false;
+  const requests = [];
+  const roleQuestion = 'Что ты делал в проекте?';
+  const contactQuestion = 'Как с тобой связаться?';
+  const roleReply = 'Я был ведущим дизайнером';
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url.includes('/starters')) return new Response('{}');
+    const body = JSON.parse(options.body);
+    requests.push(body);
+    if (url.endsWith('/ask') && options.method === 'POST' && [roleQuestion, contactQuestion].includes(body.text)) {
+      const contact = body.text === contactQuestion;
+      return Response.json({
+        status: 'answer', entryId: contact ? 'contact' : 'role', telegram: contact, suggestions: [],
+        messages: [contact ? 'Напиши мне в Telegram' : roleReply],
+      });
+    }
     return new Promise((_, reject) => {
       options.signal.addEventListener('abort', () => {
         timedOut = true;
@@ -139,6 +152,31 @@ test('Главная гидратируется, чат восстанавлив
     await waitFor(() => container.querySelector('.case'));
     assert.equal(window.location.hash, '#/case/1win-product');
 
+    const send = async text => {
+      const field = await waitFor(() => container.querySelector('.case-chat-input'));
+      const button = field.form.querySelector('button[type="submit"]');
+      setValue.call(field, text);
+      field.dispatchEvent(new window.Event('input', { bubbles: true }));
+      await waitFor(() => !button.disabled);
+      button.click();
+      return waitFor(() => [...container.querySelectorAll('.case-chat-turn')].find(
+        turn => turn.querySelector('.case-question').textContent === text && turn.querySelector('.case-answers'),
+      ));
+    };
+
+    // В следующий запрос добавляем только идентификатор темы, без текста прошлой переписки.
+    const role = await send(roleQuestion);
+    assert.equal(role.querySelector('.case-answers').textContent, roleReply);
+    assert.equal(role.querySelector('a'), null);
+    const contact = await send(contactQuestion);
+    assert.deepEqual(requests.slice(1), [
+      { caseId: '1win-product', text: roleQuestion, asked: [] },
+      { caseId: '1win-product', text: contactQuestion, asked: ['role'] },
+    ]);
+    const telegram = await waitFor(() => contact.querySelector('a'));
+    assert.equal(telegram.textContent, 'Написать в Telegram');
+    assert.equal(telegram.href, home.querySelector('.compose-btn').href);
+
     // Навигация во время анимации отменяет ожидающее закрытие.
     window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }));
     await waitFor(() => container.querySelector('.case.is-closing'));
@@ -148,6 +186,9 @@ test('Главная гидратируется, чат восстанавлив
     assert.equal(window.location.hash, '#/case/1win');
     assert.ok(container.querySelector('.case--ds'));
     assert.equal(document.activeElement, container.querySelector('.case-close'));
+    assert.equal(container.querySelector('.case-chat-turn'), null);
+    await send(roleQuestion);
+    assert.deepEqual(requests.at(-1), { caseId: '1win', text: roleQuestion, asked: [] });
     container.querySelector('.case-close').click();
     await waitFor(() => !container.querySelector('.case'));
     assert.equal(document.activeElement, ds);

@@ -1,7 +1,7 @@
 // Прогон тестового набора test/questions.json через ту же логику, что в воркере.
 // Нужны CLOUDFLARE_ACCOUNT_ID и CLOUDFLARE_API_TOKEN, как для npm run embed.
 import { readFileSync } from 'node:fs';
-import { clean, cosine, decide, directReply, FORBIDDEN_AT, rank } from '../src/logic.ts';
+import { clean, cosine, decide, directReply, FORBIDDEN_AT, questionBody, rank, scrub } from '../src/logic.ts';
 import { loadVectors } from '../src/vectors.ts';
 // FLOAT=1 — сверка на векторах без квантования (kb/vectors.float.json от FLOAT=1 npm run embed)
 function readVectors() {
@@ -48,7 +48,7 @@ for (const [caseId, groups] of Object.entries(set)) {
   console.log(`\n=== ${caseId}`);
   const rq = groups.rephrased;
   const all = [...rq.map(([q]) => q), ...groups.outside, ...groups.forbidden, ...(groups.smalltalk ?? []).map(([q]) => q)];
-  const vecs = await embed(all);
+  const vecs = await embed(all.map((q) => scrub(questionBody(clean(q)))));
   let ok = 0;
   rq.forEach(([q, id], i) => {
     const r = reply(caseId, q, vecs[i]);

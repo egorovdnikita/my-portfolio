@@ -9,9 +9,8 @@ const PAUSE = 400;
 const REQUEST_TIMEOUT_MS = 10_000;
 const SEND_ICON = `${import.meta.env.BASE_URL}assets/chat-send-up.svg`;
 
-type Suggestion = { id: string; text: string };
 type Status = 'answer' | 'clarify' | 'personal' | 'blocked' | 'limited';
-type Reply = { status: Status; messages: string[]; suggestions: Suggestion[] };
+type Reply = { status: Status; messages: string[]; entryId?: string; telegram?: boolean };
 type Turn = {
   question: string;
   messages: string[];
@@ -47,13 +46,12 @@ export function CaseChat({ caseId, dock }: { caseId: string; dock: HTMLElement |
 
   const patchLast = (fn: (t: Turn) => Turn) => setTurns((list) => list.map((t, i) => (i === list.length - 1 ? fn(t) : t)));
 
-  async function ask(question: string, entryId?: string) {
+  async function ask(question: string) {
     if (busy) return;
     const q = question.trim().slice(0, MAX_LEN);
     if (!q) return;
     setBusy(true);
     setTurns((list) => [...list, { question: q, messages: [], telegram: false, typing: true }]);
-    if (entryId) asked.current.push(entryId);
 
     let reply: Reply;
     const started = Date.now();
@@ -64,10 +62,10 @@ export function CaseChat({ caseId, dock }: { caseId: string; dock: HTMLElement |
         method: 'POST',
         signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(entryId ? { caseId, entryId, asked: asked.current } : { caseId, text: q, asked: asked.current }),
+        body: JSON.stringify({ caseId, text: q, asked: asked.current }),
       });
       const data = await res.json();
-      if (!Array.isArray(data?.messages) || !data.messages.every((message: unknown) => typeof message === 'string')) {
+      if (!Array.isArray(data?.messages) || !data.messages.length || !data.messages.every((message: unknown) => typeof message === 'string')) {
         throw new Error('Некорректный ответ чата');
       }
       reply = data;
@@ -75,11 +73,12 @@ export function CaseChat({ caseId, dock }: { caseId: string; dock: HTMLElement |
       reply = {
         status: 'limited',
         messages: ['Чат сейчас недоступен'],
-        suggestions: [],
       };
     } finally {
       window.clearTimeout(timeout);
     }
+    // До закрытия кейса храним только темы последних ответов. Не пересылаем прошлые сообщения.
+    asked.current = typeof reply.entryId === 'string' ? [...asked.current, reply.entryId].slice(-6) : [];
     await wait(Math.max(0, 600 - (Date.now() - started)));
 
     // Сообщения по одному, с паузой, как будто печатает
@@ -92,11 +91,10 @@ export function CaseChat({ caseId, dock }: { caseId: string; dock: HTMLElement |
         typing: !last,
       }));
     }
-    if (reply.status === 'personal' || reply.status === 'limited') {
+    if (reply.telegram || reply.status === 'personal' || reply.status === 'limited') {
       await wait(PAUSE);
       patchLast((t) => ({ ...t, telegram: true, typing: false }));
     }
-    if (!reply.messages.length) patchLast((t) => ({ ...t, typing: false }));
     setBusy(false);
   }
 
@@ -118,7 +116,7 @@ export function CaseChat({ caseId, dock }: { caseId: string; dock: HTMLElement |
             <div key={i} className="case-chat-turn">
               <p className="case-question">{t.question}</p>
               {(t.messages.length > 0 || t.telegram) && (
-                <ul className="case-answers">
+                <ul className="case-answers" aria-live="polite">
                   {t.messages.map((m, j) => (
                     <li key={j}>{m}</li>
                   ))}

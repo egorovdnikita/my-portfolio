@@ -1,15 +1,17 @@
 // Логика бота без зависимостей от Cloudflare: проверки, запретные темы, выбор ответа по близости.
 // Бот ничего не генерирует — только отдаёт готовые ответы из базы.
 
-/** answer и variants — разные формулировки одного ответа, бот берёт случайную; draft — додумано, ждёт проверки Никиты */
-export type Entry = { id: string; questions: string[]; answer: string[]; variants?: string[][]; related: string[]; starter: boolean; draft?: boolean; common?: boolean };
+import { topicFor } from './dialogue.ts';
+
+/** answer и variants — разные формулировки одного ответа; draft — додумано, ждёт проверки Никиты */
+export type Entry = { id: string; questions: string[]; answer: string[]; variants?: string[][]; related: string[]; starter: boolean; draft?: boolean; common?: boolean; telegram?: boolean };
 export type Kb = { caseId: string; entries: Entry[] };
 /** Векторы формулировок: для каждой записи — по вектору на вопрос, в том же порядке */
 export type KbVectors = Record<string, ArrayLike<number>[]>;
 
 export type Status = 'answer' | 'clarify' | 'personal' | 'blocked' | 'limited';
 export type Suggestion = { id: string; text: string };
-export type Reply = { status: Status; messages: string[]; suggestions: Suggestion[]; entryId?: string; score?: number };
+export type Reply = { status: Status; messages: string[]; suggestions: Suggestion[]; entryId?: string; score?: number; telegram?: boolean };
 
 export const MAX_LEN = 200;
 export const ANSWER_AT = 0.75;
@@ -19,17 +21,20 @@ export const CLARIFY_AT = 0.7;
 export const FORBIDDEN_AT = 0.72;
 
 export const TEXT = {
-  personal: ['Это лучше спросить меня лично', 'Тут лучше напишите мне — отвечу подробно', 'Об этом расскажу лично'],
-  /** Вступление, когда вопрос близок к записи, но не уверенно: бот отвечает по ближайшей теме */
-  clarify: ['Если я правильно понял:', 'Расскажу, что знаю об этом:', 'Близко к этому могу сказать так:'],
+  personal: ['Здесь у меня нет готового ответа', 'Это лучше обсудить с Никитой лично'],
+  clarify: ['Я правильно понял вопрос?'],
   limited: ['Чат сейчас недоступен'],
-  blocked: ['Не понял вопрос — сформулируйте иначе', 'Сформулируйте вопрос чуть иначе?'],
+  blocked: ['Задайте вопрос словами, пожалуйста'],
 };
 
 export type Rng = () => number;
 const pick = <T>(list: T[], rng: Rng): T => list[Math.floor(rng() * list.length) % list.length];
-/** Одна из формулировок ответа записи */
-export const answerText = (e: Entry, rng: Rng = Math.random): string[] => pick([e.answer, ...(e.variants ?? [])], rng);
+/** При повторном вопросе показываем следующую формулировку той же записи. */
+function answerText(entry: Entry, asked: string[]): string[] {
+  const forms = [entry.answer, ...(entry.variants ?? [])];
+  const times = asked.filter((id) => id === entry.id).length;
+  return forms[times % forms.length];
+}
 
 /** Убирает HTML и управляющие символы, схлопывает пробелы */
 export function clean(text: string): string {
@@ -48,7 +53,7 @@ export function validInput(text: string): boolean {
 // Запретные темы: зарплата и офферы, названия брендов и компании, команда и коллеги, этика iGaming.
 // Слова ищутся по началу слова, регистр не важен.
 const FORBIDDEN_WORDS = [
-  'зарплат', 'зп', 'оклад', 'оффер', 'офер', 'вилк', 'сколько получа', 'сколько зарабат', 'salary', 'offer',
+  'зарплат', 'зп', 'оклад', 'оффер', 'офер', 'вилк', 'сколько получа', 'сколько зарабат', 'сколько тебе платят', 'сколько платят', 'salary', 'offer',
   '1win', 'ванвин', 'jetton', 'tonplay', 'назови компан', 'назови бренд', 'название компан', 'название бренд', 'название продукт',
   'какая компан', 'какой компан', 'в какой компан', 'где работа', 'работодател', 'company',
   'коллег', 'тимлид', 'ладил', 'ладишь', 'поладил', 'отношения в команде', 'отношения с', 'руководител', 'начальник', 'конфликт', 'уволи', 'увольн', 'атмосфер',
@@ -114,25 +119,63 @@ export function starters(kb: Kb): Suggestion[] {
 
 export function answerOf(kb: Kb, entry: Entry, asked: string[], score?: number, rng: Rng = Math.random): Reply {
   if (entry.draft) return personal(score, rng);
-  return { status: 'answer', messages: answerText(entry, rng), suggestions: relatedOf(kb, entry, [...asked, entry.id]), entryId: entry.id, score };
+  return { status: 'answer', messages: answerText(entry, asked), telegram: entry.telegram, suggestions: relatedOf(kb, entry, [...asked, entry.id]), entryId: entry.id, score };
 }
 
 export const personal = (score?: number, rng: Rng = Math.random): Reply => ({ status: 'personal', messages: [pick(TEXT.personal, rng)], suggestions: [], score });
 export const limited = (): Reply => ({ status: 'limited', messages: [TEXT.limited[0]], suggestions: [] });
 export const blocked = (rng: Rng = Math.random): Reply => ({ status: 'blocked', messages: [pick(TEXT.blocked, rng)], suggestions: [] });
 
-const questionKey = (text: string) => text.trim().toLowerCase().replaceAll('ё', 'е').replace(/[?!.]+$/, '').trimEnd();
+const questionKey = (text: string) => text.toLowerCase().replaceAll('ё', 'е')
+  .replace(/[\p{Extended_Pictographic}\uFE0F]/gu, ' ').replace(/[,!?.…:]+/g, ' ').replace(/\s+/g, ' ').trim();
 const restricted = new Set(FORBIDDEN_EXAMPLES.map(questionKey));
+const indexes = new WeakMap<Kb, Map<string, Entry>>();
 
-/** Точные формулировки не нуждаются в модели. Запреты по словам и явные запреты сохраняют приоритет. */
-export function directReply(kb: Kb, text: string, asked: string[]): Reply | undefined {
-  const key = questionKey(text);
-  if (forbiddenByWords(text) || restricted.has(key)) return personal();
-  const entry = kb.entries.find((e) => e.questions.some((question) => questionKey(question) === key));
-  return entry && answerOf(kb, entry, asked, 1);
+// База загружается один раз на весь срок жизни Worker.
+function questionsOf(kb: Kb): Map<string, Entry> {
+  let index = indexes.get(kb);
+  if (!index) {
+    index = new Map();
+    for (const e of kb.entries) for (const q of e.questions) index.set(questionKey(q), e);
+    indexes.set(kb, index);
+  }
+  return index;
 }
 
-/** Решение по близости: уверенно — ответ; близко — ответ по ближайшей теме со вступлением; иначе — «спросите лично» */
+/** Убираем только вводные слова. Отдельное приветствие остаётся самостоятельным вопросом. */
+export function questionBody(text: string): string {
+  const body = text
+    .replace(/^(?:никита[,!\s]+)?(?:привет(?:ствую)?|здравствуй(?:те)?|добрый (?:день|вечер)|доброе утро|спасибо(?=[,!.?]))[,!.?\s👋]+/iu, '')
+    .replace(/^никита(?:[,!\s]+|$)/iu, '')
+    .replace(/^(?:а |и )?(?:подскажите|подскажи|скажите|скажи|можешь подсказать)[,!.?\s]+/iu, '')
+    .replace(/^(?:можешь|можете) рассказать /iu, 'расскажи ')
+    .replace(/^пожалуйста[,!.?\s]+/iu, '')
+    .replace(/[,\s]+пожалуйста[!?.,\s]*$/iu, '')
+    .trim();
+  return /\p{L}/u.test(body) ? body : text;
+}
+
+/** Явные запреты и черновики приоритетнее любого продолжения диалога. */
+export function directReply(kb: Kb, text: string, asked: string[]): Reply | undefined {
+  const raw = questionKey(text);
+  const key = questionKey(questionBody(text)).replace(/^(?:а|и) /, '');
+  if (forbiddenByWords(text) || restricted.has(raw) || restricted.has(key)) return personal();
+  const index = questionsOf(kb);
+  const exact = index.get(raw) ?? index.get(key);
+  if (exact?.draft) return personal();
+  // Внутри рассказа об эксперименте «Что в итоге?» означает результат теста.
+  if (exact && (!asked.length || !['more-detail', 'growth-proof', 'result'].includes(exact.id))) {
+    return answerOf(kb, exact, asked, 1);
+  }
+  const short = key.replace(/[‐‑–—-]/g, ' ').replace(/\s+/g, ' ')
+    .replace(/(^| )[аa][ /]?[бbв](?= |$)/g, '$1a/b');
+  const topic = topicFor(kb.caseId, short, asked);
+  const next = topic ? kb.entries.find((e) => e.id === topic && !e.draft) : undefined;
+  const entry = next ?? exact;
+  return entry ? answerOf(kb, entry, asked, 1) : undefined;
+}
+
+/** Решение по близости: уверенно — ответ; близко — ответ по ближайшей теме с уточнением; иначе — «спросите лично» */
 export function decide(kb: Kb, ranked: { id: string; score: number }[], asked: string[], rng: Rng = Math.random): Reply {
   const best = ranked[0];
   if (!best || best.score < CLARIFY_AT) return personal(best?.score, rng);
@@ -142,7 +185,8 @@ export function decide(kb: Kb, ranked: { id: string; score: number }[], asked: s
   if (best.score >= ANSWER_AT) return answerOf(kb, entry, asked, best.score, rng);
   // Болтовня и общие вопросы (возраст, город, привет) — только при уверенном совпадении: «если я правильно понял: 26 лет» на вопрос о росте звучит нелепо
   if (entry.common) return personal(best.score, rng);
-  return { status: 'clarify', messages: [pick(TEXT.clarify, rng), ...answerText(entry, rng)], suggestions: [], entryId: best.id, score: best.score };
+  const reply = answerOf(kb, entry, asked, best.score, rng);
+  return { ...reply, status: 'clarify', messages: [...reply.messages, ...TEXT.clarify], suggestions: [] };
 }
 
 /** Скрываем контакты перед поиском, записью в журнал и отправкой сводки. */

@@ -18,6 +18,7 @@ import {
   directReply,
   limited,
   personal,
+  questionBody,
   rank,
   scrub,
   starters,
@@ -92,7 +93,9 @@ async function globalOverLimit(env: Env): Promise<boolean> {
 async function ask(env: Env, body: { caseId?: unknown; text?: unknown; entryId?: unknown; asked?: unknown }): Promise<{ reply: Reply; caseId?: string; question?: string }> {
   const kb = typeof body.caseId === 'string' ? KBS[body.caseId] : undefined;
   if (!kb) return { reply: blocked() };
-  const asked = Array.isArray(body.asked) ? body.asked.filter((x): x is string => typeof x === 'string').slice(0, 50) : [];
+  const asked = Array.isArray(body.asked)
+    ? body.asked.slice(-6).filter((id): id is string => kb.entries.some((e) => e.id === id && !e.draft))
+    : [];
 
   // 1. Подсказка — ответ по id без поиска
   if (typeof body.entryId === 'string') {
@@ -111,7 +114,7 @@ async function ask(env: Env, body: { caseId?: unknown; text?: unknown; entryId?:
   if (await globalOverLimit(env)) return { reply: limited() };
 
   // 4. Для остальных формулировок сначала проверяем сходство с запретными примерами.
-  const vector = await embed(env, scrub(text));
+  const vector = await embed(env, scrub(questionBody(text)));
   if (VECTORS.forbidden.some((v) => cosine(vector, v) >= FORBIDDEN_AT)) return { reply: personal(), caseId: kb.caseId, question: text };
   const reply = decide(kb, rank(vector, { ...VECTORS.cases[kb.caseId], ...VECTORS.common }), asked);
   return { reply, caseId: kb.caseId, question: text };
@@ -191,7 +194,7 @@ export default {
       try {
         const { reply, caseId, question } = await ask(env, body);
         if (caseId && question) ctx.waitUntil(log(env, caseId, question, reply).catch(() => {}));
-        const { entryId: _e, score: _s, ...out } = reply;
+        const { score: _s, ...out } = reply;
         return json(out, headers);
       } catch {
         // Лимит Workers AI или сбой — чат недоступен, деньги не списываются
