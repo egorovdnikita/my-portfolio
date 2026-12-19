@@ -169,3 +169,49 @@ export function countQuestion(caseId: string, key: string): string | undefined {
     .replace(/\s+/g, ' ').trim();
   return 'сколько ' + (countNames.get(subject) ?? subject);
 }
+
+const experiment = new Set(['ab-test', 'ab-variants', 'ab-result', 'ab-honest', 'commission', 'after-ab']);
+const duration = /^(?:сколько времени|сколько ждать|как долго|сколько по времени|сколько (?:это )?(?:занимает|заняло)(?: времени)?|сколько на это ушло)$/;
+
+/** Короткий вопрос уточняет конкретную реплику. Возвращаем формулировку из базы для обычного поиска. */
+export function followUp(caseId: string, key: string, asked: string[], previous: string): string | undefined {
+  const last = lastSubject(asked) ?? '';
+  const cashier = caseId === '1win-product';
+  const list = /^(?:какие|какие именно|какие например|можешь перечислить|перечисли|например какие|что за варианты)$/;
+  if (cashier && experiment.has(last)) {
+    if (/^(?:в цифрах|цифры|есть цифры|какие цифры|есть точные значения|сколько в процентах|сколько процентов|какой процент|какие цифры получили|сколько выбрали быстрый вывод|какие метрики|как измеряли|как считали|какая доля|сколько выбрало быстрый вывод)$/.test(key)) return 'Какой итог теста?';
+    if (list.test(key) || duration.test(key)) return 'Какие были варианты в тесте?';
+    if (['ab-result', 'after-ab'].includes(last) && /^(?:почему|почему так|почему убрали|зачем убрали)$/.test(key)) return 'Почему убрали быстрый вывод?';
+  }
+  if (cashier && last === 'screens' && /анимаци/i.test(previous) && /^(?:например|какие|какие именно|подробнее|можно подробнее|приведи пример|как именно|расскажи подробнее)$/.test(key)) {
+    return 'Какие анимации делал?';
+  }
+  if (list.test(key)) {
+    if (cashier && last === 'markets') return 'Какие 8 валют?';
+    if (cashier && last === 'scale') return /валют/i.test(previous) ? 'Какие 8 валют?' : 'Какие методы оплаты?';
+    if (!cashier && last === 'tokens') return 'Какие 7 коллекций?';
+    if (!cashier && last === 'architecture') return 'Какие три слоя библиотек?';
+    if (!cashier && last === 'migrated') return 'Что уже перевели на систему?';
+  }
+  if (duration.test(key)) {
+    if (cashier && ['withdraw-flow', 'withdraw-info', 'payout-time', 'kyc'].includes(last)) return 'Сколько ждать вывод?';
+    if (cashier && ['requisites-wait', 'requisites-why', 'method-down'].includes(last)) return 'Сколько ждать реквизиты?';
+    if (!cashier && ['new-brand', 'launch-kit', 'launch-kit-what', 'result', 'business-value'].includes(last)) return 'Сколько времени нужно на новый бренд?';
+  }
+  if (!cashier && /^(?:что такое|что значит|объясни) (?:токены|переменные)(?: в figma)?$/.test(key)) return 'Как устроены токены?';
+  if (!cashier && /^(?:что такое|что значит) (?:designops|design ops)$/.test(key)) return 'DesignOps — что это?';
+  if (!cashier && /^(?:что такое|что значит) (?:слоты|slots)$/.test(key)) return 'Что такое слоты в компонентах?';
+  if (cashier && /^(?:что такое|что значит) kyc$/.test(key)) return 'Что такое KYC в кассе?';
+  if (cashier && /^(?:про )?(?:реквизиты|ожидание реквизитов)$/.test(key)) return 'Сколько ждать реквизиты?';
+  if (cashier && /^(?:про )?(?:сроки? вывода|время вывода)$/.test(key)) return 'Сколько ждать вывод?';
+  if (!cashier && /^(?:про )?(?:новый бренд|запуск бренда)$/.test(key)) return 'Сколько времени нужно на новый бренд?';
+  return undefined;
+}
+
+/** Если предмет вопроса о сроках ещё не ясен, предположение нужно подтвердить. */
+export function timePrompt(caseId: string, key: string) {
+  if (!duration.test(key) || key === 'сколько это заняло времени') return undefined;
+  return caseId === '1win-product'
+    ? { question: 'Сколько ждать вывод?', prompt: 'Вы про срок вывода денег?' }
+    : { question: 'Сколько времени нужно на новый бренд?', prompt: 'Вы про срок запуска нового бренда?' };
+}

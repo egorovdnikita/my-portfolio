@@ -90,7 +90,7 @@ async function globalOverLimit(env: Env): Promise<boolean> {
   return (row?.n ?? 0) >= GLOBAL_PER_DAY;
 }
 
-async function ask(env: Env, body: { caseId?: unknown; text?: unknown; entryId?: unknown; asked?: unknown }): Promise<{ reply: Reply; caseId?: string; question?: string }> {
+async function ask(env: Env, body: { caseId?: unknown; text?: unknown; entryId?: unknown; asked?: unknown; context?: unknown }): Promise<{ reply: Reply; caseId?: string; question?: string }> {
   const kb = typeof body.caseId === 'string' ? KBS[body.caseId] : undefined;
   if (!kb) return { reply: blocked() };
   const asked = Array.isArray(body.asked)
@@ -108,7 +108,7 @@ async function ask(env: Env, body: { caseId?: unknown; text?: unknown; entryId?:
   if (!validInput(text)) return { reply: blocked() };
 
   // 3. Однозначные ответы и запреты не требуют запроса к модели.
-  const direct = directReply(kb, text, asked);
+  const direct = directReply(kb, text, asked, body.context);
   if (direct) return { reply: direct, caseId: kb.caseId, question: text };
 
   if (await globalOverLimit(env)) return { reply: limited() };

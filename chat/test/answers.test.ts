@@ -242,3 +242,88 @@ test('Разговорные вопросы о портфолио и опыте 
     assert.equal(directReply(kb, 'Где учился мой друг?', []), undefined);
   }
 });
+
+function conversation(kb: Kb) {
+  let asked: string[] = [];
+  let context: unknown;
+  return (text: string) => {
+    const reply = directReply(kb, text, asked, context);
+    assert.ok(reply, text);
+    if (!reply.context?.pending) asked = reply.entryId ? [...asked, reply.entryId].slice(-6) : [];
+    context = reply.context;
+    return reply;
+  };
+}
+
+test('Уточнение по времени требует подтверждения и принимает поправку вместо «да»', () => {
+  const ask = conversation(cases[0]);
+  const check = ask('А сколько это занимает?');
+  assert.equal(check.status, 'clarify');
+  assert.match(check.messages[0], /срок вывода/);
+  assert.equal(check.context?.pending, true);
+  assert.doesNotMatch(check.messages.join(' '), /120/);
+  const yes = ask('Да, верно');
+  assert.equal(yes.entryId, 'payout-time');
+  assert.match(yes.messages.join(' '), /120/);
+  assert.ok(!yes.context?.pending);
+  const correct = conversation(cases[0]);
+  correct('Сколько ждать?');
+  assert.match(correct('Нет, про реквизиты').messages.join(' '), /90 секунд/);
+  const ds = conversation(cases[1]);
+  assert.match(ds('Сколько по времени?').messages.join(' '), /запуска нового бренда/);
+  assert.match(ds('👍').messages.join(' '), /1–2 недели/);
+});
+
+test('Слабое совпадение уточняется до выдачи именно того ответа, который подтвердили', () => {
+  const kb = cases[0];
+  const entry = kb.entries.find((e) => e.id === 'ab-test')!;
+  const q = 'Кто вёл тест?';
+  const questionIndex = entry.questions.indexOf(q);
+  const check = decide(kb, [{ id: entry.id, score: 0.73, questionIndex }], []);
+  assert.match(check.messages.join(' '), /Кто вёл тест/);
+  assert.doesNotMatch(check.messages.join(' '), /дизайнер/);
+  assert.ok(!check.telegram);
+  assert.deepEqual(directReply(kb, 'Да!', [], check.context)?.messages, entry.specific![q]);
+  assert.equal(directReply(kb, 'Нет', [], check.context)?.entryId, 'more-detail');
+  assert.equal(directReply(kb, 'А какая у тебя зарплата?', [], check.context)?.status, 'personal');
+  assert.equal(directReply(kb, 'Нет, я про команду', [], check.context)?.entryId, 'team');
+});
+
+test('Контекст из запроса нельзя использовать для доступа к черновику или ответу из другого кейса', () => {
+  for (const kb of cases) {
+    const base = { caseId: kb.caseId, id: 'role', questionIndex: 0, pending: true };
+    for (const context of [
+      ...kb.entries.filter((e) => e.draft).map((e) => ({ ...base, id: e.id })),
+      { ...base, id: 'missing' }, { ...base, questionIndex: -1 }, { ...base, questionIndex: 0.5 },
+      { ...base, questionIndex: 200 }, { ...base, caseId: 'another' }, null, 'role',
+    ]) assert.equal(directReply(kb, 'Да', [], context)?.entryId, 'ok');
+  }
+});
+
+test('Общие цифры кассы не приписываются тесту, даже после благодарности и реакции', () => {
+  const ask = conversation(cases[0]);
+  assert.equal(ask('Кто вёл тест? Спасибо!').entryId, 'ab-test');
+  assert.match(ask('А если кратко?').messages[0], /дизайнер/);
+  assert.equal(ask('Что в итоге?').entryId, 'ab-result');
+  ask('👍');
+  const numbers = ask('А в цифрах?').messages.join(' ');
+  assert.match(numbers, /меньшинство/);
+  assert.doesNotMatch(numbers, /15%|20–40%/);
+  assert.match(ask('А результаты всего проекта?').messages.join(' '), /15%/);
+});
+
+test('Бот различает вопросы одной темы при просьбе привести детали', () => {
+  const ask = conversation(cases[0]);
+  ask('Сколько валют?');
+  ask('Спасибо!');
+  assert.equal(ask('Какие именно?').entryId, 'currencies');
+  ask('Сколько способов оплаты?');
+  assert.equal(ask('Какие именно?').entryId, 'methods-list');
+  ask('Делали анимации?');
+  assert.equal(ask('А подробнее?').entryId, 'codepen');
+  ask('Сколько было экранов?');
+  assert.equal(ask('А подробнее?').entryId, 'why-900');
+  const ds = conversation(cases[1]);
+  ds('Сколько коллекций?');
+  assert.equal(ds('Перечисли').entryId, 'collections');
+});

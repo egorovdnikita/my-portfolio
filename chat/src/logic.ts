@@ -1,7 +1,7 @@
 // Логика бота без зависимостей от Cloudflare: проверки, запретные темы, выбор ответа по близости.
 // Бот ничего не генерирует — только отдаёт готовые ответы из базы.
 
-import { countQuestion, lastSubject, topicFor } from './dialogue.ts';
+import { countQuestion, followUp, lastSubject, reactions, timePrompt, topicFor } from './dialogue.ts';
 
 /** answer и variants — разные формулировки одного ответа; draft — додумано, ждёт проверки Никиты */
 export type Entry = {
@@ -28,7 +28,8 @@ type Match = { score: number; questionIndex?: number };
 
 export type Status = 'answer' | 'clarify' | 'personal' | 'blocked' | 'limited';
 export type Suggestion = { id: string; text: string };
-export type Reply = { status: Status; messages: string[]; suggestions: Suggestion[]; entryId?: string; score?: number; telegram?: boolean };
+type QuestionContext = { caseId: string; id: string; questionIndex: number; pending?: boolean };
+export type Reply = { status: Status; context?: QuestionContext; messages: string[]; suggestions: Suggestion[]; entryId?: string; score?: number; telegram?: boolean };
 
 export const MAX_LEN = 200;
 export const ANSWER_AT = 0.75;
@@ -39,7 +40,6 @@ export const FORBIDDEN_AT = 0.72;
 
 export const TEXT = {
   personal: ['Здесь у меня нет готового ответа', 'Это лучше обсудить с Никитой лично'],
-  clarify: ['Я правильно понял вопрос?'],
   limited: ['Чат сейчас недоступен'],
   blocked: ['Задайте вопрос словами, пожалуйста'],
 };
@@ -66,9 +66,16 @@ export function clean(text: string): string {
     .trim();
 }
 
-/** Пустой, слишком длинный или без букв — отказ без запроса к модели */
+function emojiReaction(text: string): string | undefined {
+  if (/^👋[\p{Emoji_Modifier}\uFE0F]*$/u.test(text)) return 'Привет';
+  if (/^🙏[\p{Emoji_Modifier}\uFE0F]*$/u.test(text)) return 'Спасибо';
+  if (/^(?:👍|👌|👏|❤|🔥)[\p{Emoji_Modifier}\uFE0F]*$/u.test(text)) return 'Круто';
+  return undefined;
+}
+
+/** Разрешаем отдельные реакции без букв, остальной пустой ввод не отправляем на поиск. */
 export function validInput(text: string): boolean {
-  return text.length > 0 && text.length <= MAX_LEN && /\p{L}/u.test(text);
+  return text.length > 0 && text.length <= MAX_LEN && (/\p{L}/u.test(text) || !!emojiReaction(text));
 }
 
 // Запретные темы: зарплата и офферы, названия брендов и компании, команда и коллеги, этика iGaming.
@@ -145,7 +152,12 @@ export function starters(kb: Kb): Suggestion[] {
 export function answerOf(kb: Kb, entry: Entry, asked: string[], match?: Match, rng: Rng = Math.random): Reply {
   const score = match?.score;
   if (entry.draft) return personal(score, rng);
-  return { status: 'answer', messages: answerText(entry, asked, match?.questionIndex), telegram: entry.telegram, suggestions: relatedOf(kb, entry, [...asked, entry.id]), entryId: entry.id, score };
+  const questionIndex = match?.questionIndex;
+  const context = questionIndex === undefined ? undefined : { caseId: kb.caseId, id: entry.id, questionIndex };
+  return {
+    status: 'answer', messages: answerText(entry, asked, questionIndex), telegram: entry.telegram,
+    suggestions: relatedOf(kb, entry, [...asked, entry.id]), entryId: entry.id, score, context,
+  };
 }
 
 export const personal = (score?: number, rng: Rng = Math.random): Reply => ({ status: 'personal', messages: [pick(TEXT.personal, rng)], suggestions: [], score });
@@ -178,6 +190,7 @@ export function questionBody(text: string): string {
     .replace(/^никита(?:[,!\s]+|$)/iu, '')
     .replace(/^(?:а |и )?(?:подскажите|подскажи|скажите|скажи|можешь подсказать)[,!.?\s]+/iu, '')
     .replace(/^(?:можешь|можете) рассказать /iu, 'расскажи ')
+    .replace(/^нет[,!\s]+(?=про )/iu, '')
     .replace(/^(?:нет[,!\s]+)?я (?:имел[аи]? в виду |спрашивал[аи]? |(?=про ))/iu, '')
     .replace(/^(?:понятно|хорошо|ок)[,!.?]+\s*/iu, '')
     .replace(/^пожалуйста[,!.?\s]+/iu, '')
@@ -191,7 +204,33 @@ const confused = /^(?:(?:я )?не понял[а]?|ничего не понял[
 
 const briefRequest = /^(?:(?:можно|давай|если|скажи|расскажи) )?(?:коротко|кратко|покороче|вкратце|в двух словах|одним предложением)(?: |$)/;
 
-function singleReply(kb: Kb, text: string, asked: string[], compact = false): Reply | undefined {
+/** Принимаем только ссылки на опубликованные вопросы текущего кейса. */
+function previousQuestion(kb: Kb, asked: string[], value: unknown): QuestionContext | undefined {
+  if (!value || typeof value !== 'object') return;
+  const { caseId, id, questionIndex, pending } = value as Partial<QuestionContext>;
+  if (caseId !== kb.caseId || typeof id !== 'string' || typeof questionIndex !== 'number' || !Number.isInteger(questionIndex)) return;
+  const entry = kb.entries.find((e) => e.id === id && !e.draft);
+  if (!entry?.questions[questionIndex]) return;
+  if (pending === true) {
+    if (entry.common) return;
+    return { caseId, id, questionIndex, pending: true };
+  }
+  if (id === lastSubject(asked)) return { caseId, id, questionIndex };
+}
+
+function clarification(kb: Kb, entry: Entry, match: Match, prompt?: string): Reply {
+  const readable = (q: string) => q?.endsWith('?') && q.length <= 50;
+  let questionIndex = match.questionIndex ?? 0;
+  if (!prompt && !readable(entry.questions[questionIndex])) questionIndex = entry.questions.findIndex(readable);
+  if (questionIndex < 0 || entry.draft || entry.common) return personal(match.score);
+  return {
+    status: 'clarify', suggestions: [], entryId: entry.id, score: match.score,
+    messages: prompt ? [prompt] : ['Уточню, вы об этом?', '«' + entry.questions[questionIndex] + '»'],
+    context: { caseId: kb.caseId, id: entry.id, questionIndex, pending: true },
+  };
+}
+
+function singleReply(kb: Kb, text: string, asked: string[], context?: QuestionContext, compact = false): Reply | undefined {
   const raw = questionKey(text);
   const body = questionKey(questionBody(text)).replace(/^(?:а|и) /, '');
   const basic = body.replace(plainRequest, '').replace(/ (?:простыми словами|без терминов)$/, '');
@@ -200,13 +239,29 @@ function singleReply(kb: Kb, text: string, asked: string[], compact = false): Re
   const key = confused.test(body) ? '' : subject.replace(briefRequest, '');
   if (forbiddenByWords(text) || restricted.has(raw) || restricted.has(key)) return personal();
   const index = questionsOf(kb);
-  const exact = index.get(raw) ?? index.get(key) ?? index.get(countQuestion(kb.caseId, key) ?? '');
+  let exact = index.get(raw) ?? index.get(key) ?? index.get(countQuestion(kb.caseId, key) ?? '');
   if (exact?.entry.draft) return personal();
+
+  const previous = context && kb.entries.find((e) => e.id === context.id);
+  if (previous && context?.pending && /^(?:да|да верно|да именно|да все верно|именно|верно|точно|ага|угу|давай|все верно|да расскажи|расскажи)$/.test(key)) {
+    return answerOf(kb, previous, asked, { score: 1, questionIndex: context.questionIndex });
+  }
+  if (context && previous && !context.pending && !key && body && !plain) {
+    exact = { entry: previous, questionIndex: context.questionIndex };
+  }
+  const prior = previous && context && !context.pending ? previous.questions[context.questionIndex] : '';
+  const continuation = followUp(kb.caseId, key, asked, prior);
+  if (continuation) exact = index.get(questionKey(continuation)) ?? exact;
+  if (!exact && !compact) {
+    const time = timePrompt(kb.caseId, key);
+    const target = time && index.get(questionKey(time.question));
+    if (time && target) return clarification(kb, target.entry, { score: 1, questionIndex: target.questionIndex }, time.prompt);
+  }
 
   // «Что в итоге?» может относиться к эксперименту, а «если коротко?» — к предыдущей теме.
   const short = key.replace(/[‐‑–—-]/g, ' ').replace(/\s+/g, ' ')
     .replace(/(^| )[аa][ /]?[бbв](?= |$)/g, '$1a/b');
-  const contextual = asked.length && ['more-detail', 'growth-proof', 'result'].includes(exact?.entry.id ?? '');
+  const contextual = !continuation && asked.length && ['more-detail', 'growth-proof', 'result'].includes(exact?.entry.id ?? '');
   let entry = exact?.entry;
   if (!entry || contextual) {
     const topic = !key && body ? lastSubject(asked) ?? 'what-is' : topicFor(kb.caseId, short, asked);
@@ -215,6 +270,7 @@ function singleReply(kb: Kb, text: string, asked: string[], compact = false): Re
   if (!entry) return undefined;
   const questionIndex = exact?.entry === entry ? exact.questionIndex : undefined;
   const reply = answerOf(kb, entry, asked, { score: 1, questionIndex });
+  if (reactions.has(entry.id)) reply.context = context?.pending ? undefined : context;
   if (plain && entry.plain && !compact) {
     reply.messages = entry.plain;
   } else if (compact || body !== key) {
@@ -227,22 +283,26 @@ function singleReply(kb: Kb, text: string, asked: string[], compact = false): Re
 }
 
 /** Вопросы одной записи со словом «и» не разделяем. Пару собираем только из двух известных ответов. */
-export function directReply(kb: Kb, text: string, asked: string[]): Reply | undefined {
-  const whole = singleReply(kb, text, asked);
+export function directReply(kb: Kb, text: string, asked: string[], inputContext?: unknown): Reply | undefined {
+  const context = previousQuestion(kb, asked, inputContext);
+  const reaction = emojiReaction(text);
+  const normalized = reaction && context?.pending && text.startsWith('👍') ? 'Да' : reaction ?? text;
+  const whole = singleReply(kb, normalized, asked, context);
   if (whole) return whole;
   const body = questionBody(text).replace(/[?!.]+$/, '');
   const parts = /[?;]/.test(body) ? body.split(/[?;]+\s*/) : body.split(/,?\s+(?:и|а)\s+/iu);
   if (parts.length !== 2 || parts.some((part) => !part.trim())) return undefined;
-  const first = singleReply(kb, parts[0], asked, true);
-  const second = singleReply(kb, parts[1], first?.entryId ? [...asked, first.entryId] : asked, true);
+  const first = singleReply(kb, parts[0], asked, context, true);
+  const second = singleReply(kb, parts[1], first?.entryId ? [...asked, first.entryId] : asked, first?.context, true);
   if (first?.status === 'personal' || second?.status === 'personal') return personal();
   if (!first || !second || !first.entryId || !second.entryId) return undefined;
   const messages = [...new Set([...first.messages, ...second.messages])];
   if (messages.length > 3) return undefined;
-  return { ...second, messages, telegram: first.telegram || second.telegram };
+  const subject = reactions.has(second.entryId) ? first : second;
+  return { ...subject, messages, telegram: first.telegram || second.telegram };
 }
 
-/** Решение по близости: уверенно — ответ; близко — ответ по ближайшей теме с уточнением; иначе — «спросите лично» */
+/** Решение по близости: уверенно — ответ; близко — уточняем тему до ответа; иначе — «спросите лично» */
 export function decide(kb: Kb, ranked: (Match & { id: string })[], asked: string[], rng: Rng = Math.random): Reply {
   const best = ranked[0];
   if (!best || best.score < CLARIFY_AT) return personal(best?.score, rng);
@@ -252,9 +312,7 @@ export function decide(kb: Kb, ranked: (Match & { id: string })[], asked: string
   if (best.score >= ANSWER_AT) return answerOf(kb, entry, asked, best, rng);
   // Болтовня и общие вопросы (возраст, город, привет) — только при уверенном совпадении: «если я правильно понял: 26 лет» на вопрос о росте звучит нелепо
   if (entry.common) return personal(best.score, rng);
-  // При слабом совпадении не переносим частный ответ (например, «нет») на другой вопрос.
-  const reply = answerOf(kb, entry, asked, { score: best.score }, rng);
-  return { ...reply, status: 'clarify', messages: [...reply.messages, ...TEXT.clarify], suggestions: [] };
+  return clarification(kb, entry, best);
 }
 
 /** Скрываем контакты перед поиском, записью в журнал и отправкой сводки. */

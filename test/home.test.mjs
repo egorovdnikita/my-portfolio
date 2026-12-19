@@ -43,16 +43,29 @@ test('Главная гидратируется, чат восстанавлив
   const roleQuestion = 'Что ты делал в проекте?';
   const contactQuestion = 'Как с тобой связаться?';
   const roleReply = 'Я был ведущим дизайнером';
+  const ambiguousQuestion = 'А сколько это занимает?';
+  const payoutContext = { caseId: '1win-product', id: 'payout-time', questionIndex: 1 };
+  const pendingContext = { ...payoutContext, pending: true };
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url.includes('/starters')) return new Response('{}');
     const body = JSON.parse(options.body);
     requests.push(body);
-    if (url.endsWith('/ask') && options.method === 'POST' && [roleQuestion, contactQuestion].includes(body.text)) {
-      const contact = body.text === contactQuestion;
-      return Response.json({
-        status: 'answer', entryId: contact ? 'contact' : 'role', telegram: contact, suggestions: [],
-        messages: [contact ? 'По ссылке откроется личный чат с Никитой' : roleReply],
+    if (url.endsWith('/ask') && options.method === 'POST') {
+      if (body.text === ambiguousQuestion) return Response.json({
+        status: 'clarify', entryId: 'payout-time', context: pendingContext, messages: ['Вы про сроки вывода?'],
       });
+      if (body.text === 'Да') return Response.json({
+        status: 'answer', entryId: 'payout-time', context: payoutContext, messages: ['Стандартный вывод — от 120 минут'],
+      });
+      if (body.text === roleQuestion || body.text === contactQuestion) {
+        const contact = body.text === contactQuestion;
+        const entryId = contact ? 'contact' : 'role';
+        return Response.json({
+          status: 'answer', entryId, telegram: contact, suggestions: [],
+          context: { caseId: body.caseId, id: entryId, questionIndex: 0 },
+          messages: [contact ? 'По ссылке откроется личный чат с Никитой' : roleReply],
+        });
+      }
     }
     return new Promise((_, reject) => {
       options.signal.addEventListener('abort', () => {
@@ -164,14 +177,23 @@ test('Главная гидратируется, чат восстанавлив
       ));
     };
 
-    // В следующий запрос добавляем только идентификатор темы, без текста прошлой переписки.
+    // На уточнение передаём контекст с номером вопроса, без текста прошлой переписки.
     const role = await send(roleQuestion);
     assert.equal(role.querySelector('.case-answers').textContent, roleReply);
     assert.equal(role.querySelector('a'), null);
+    const clarification = await send(ambiguousQuestion);
+    assert.equal(clarification.querySelector('.case-answers').textContent, 'Вы про сроки вывода?');
+    const confirmed = await send('Да');
+    assert.equal(confirmed.querySelector('.case-answers').textContent, 'Стандартный вывод — от 120 минут');
     const contact = await send(contactQuestion);
     assert.deepEqual(requests.slice(1), [
       { caseId: '1win-product', text: roleQuestion, asked: [] },
-      { caseId: '1win-product', text: contactQuestion, asked: ['role'] },
+      {
+        caseId: '1win-product', text: ambiguousQuestion, asked: ['role'],
+        context: { caseId: '1win-product', id: 'role', questionIndex: 0 },
+      },
+      { caseId: '1win-product', text: 'Да', asked: ['role'], context: pendingContext },
+      { caseId: '1win-product', text: contactQuestion, asked: ['role', 'payout-time'], context: payoutContext },
     ]);
     const telegram = await waitFor(() => contact.querySelector('a'));
     assert.equal(telegram.textContent, 'Написать в Telegram');
@@ -189,6 +211,15 @@ test('Главная гидратируется, чат восстанавлив
     assert.equal(container.querySelector('.case-chat-turn'), null);
     await send(roleQuestion);
     assert.deepEqual(requests.at(-1), { caseId: '1win', text: roleQuestion, asked: [] });
+    const failed = await send('Сколько у вас брендов?');
+    assert.equal(failed.querySelector('.case-answers li').textContent, 'Чат сейчас недоступен');
+    assert.deepEqual(requests.at(-1), {
+      caseId: '1win', text: 'Сколько у вас брендов?', asked: ['role'],
+      context: { caseId: '1win', id: 'role', questionIndex: 0 },
+    });
+    const afterTimeout = await send(contactQuestion);
+    assert.deepEqual(requests.at(-1), { caseId: '1win', text: contactQuestion, asked: [] });
+    await waitFor(() => afterTimeout.querySelector('a'));
     container.querySelector('.case-close').click();
     await waitFor(() => !container.querySelector('.case'));
     assert.equal(document.activeElement, ds);

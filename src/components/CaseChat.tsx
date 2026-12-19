@@ -10,7 +10,8 @@ const REQUEST_TIMEOUT_MS = 10_000;
 const SEND_ICON = `${import.meta.env.BASE_URL}assets/chat-send-up.svg`;
 
 type Status = 'answer' | 'clarify' | 'personal' | 'blocked' | 'limited';
-type Reply = { status: Status; messages: string[]; entryId?: string; telegram?: boolean };
+type QuestionContext = { caseId: string; id: string; questionIndex: number; pending?: boolean };
+type Reply = { status: Status; messages: string[]; entryId?: string; telegram?: boolean; context?: QuestionContext };
 type Turn = {
   question: string;
   messages: string[];
@@ -29,6 +30,7 @@ export function CaseChat({ caseId, dock }: { caseId: string; dock: HTMLElement |
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const asked = useRef<string[]>([]);
+  const context = useRef<QuestionContext>();
   const endRef = useRef<HTMLDivElement>(null);
 
   // Прогрев: при открытии кейса будим воркер и открываем соединение, чтобы первый ответ пришёл быстро
@@ -62,7 +64,7 @@ export function CaseChat({ caseId, dock }: { caseId: string; dock: HTMLElement |
         method: 'POST',
         signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ caseId, text: q, asked: asked.current }),
+        body: JSON.stringify({ caseId, text: q, asked: asked.current, context: context.current }),
       });
       const data = await res.json();
       if (!Array.isArray(data?.messages) || !data.messages.length || !data.messages.every((message: unknown) => typeof message === 'string')) {
@@ -77,8 +79,11 @@ export function CaseChat({ caseId, dock }: { caseId: string; dock: HTMLElement |
     } finally {
       window.clearTimeout(timeout);
     }
-    // До закрытия кейса храним только темы последних ответов. Не пересылаем прошлые сообщения.
-    asked.current = typeof reply.entryId === 'string' ? [...asked.current, reply.entryId].slice(-6) : [];
+    // Уточнение сохраняет прежние темы, пока посетитель не подтвердит новую.
+    context.current = reply.context;
+    if (!(reply.status === 'clarify' && reply.context?.pending)) {
+      asked.current = typeof reply.entryId === 'string' ? [...asked.current, reply.entryId].slice(-6) : [];
+    }
     await wait(Math.max(0, 600 - (Date.now() - started)));
 
     // Сообщения по одному, с паузой, как будто печатает
