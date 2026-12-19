@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './components/Cards';
-import { calendar, commitsWord, dayLabel } from './contrib';
+import { calendar, contributionLabel, dayLabel } from './contrib';
 import { icons, jobs, links, previews, profile, tools, type Preview } from './content';
 import { useTheme } from './theme';
 import { useMessageWidth } from './useMessageWidth';
@@ -160,7 +160,7 @@ function PreviewCard({ item, onOpenCase, className = '' }: { item: Preview; onOp
 }
 
 function Contributions() {
-  // Подсказка над клеткой: число коммитов и дата
+  // Подсказка над клеткой: число вкладов и дата
   const [tip, setTip] = useState<{ i: number; x: number; y: number } | null>(null);
   const onOver = (e: React.PointerEvent) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-i]');
@@ -197,7 +197,7 @@ function Contributions() {
       </div>
       {tipCell && (
         <span className="contrib-tip" style={{ left: tip.x, top: tip.y }} aria-hidden>
-          {tipCell.count ? `${tipCell.count} ${commitsWord(tipCell.count)}` : 'Нет коммитов'} · {dayLabel(tipCell.date)}
+          {contributionLabel(tipCell.count)} · {dayLabel(tipCell.date)}
         </span>
       )}
     </div>

@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build && node scripts/render-home.mjs",
-    "test": "npm run build && node --test test/home.test.mjs && npm --prefix chat test",
+    "test": "npm run build && node --test test/*.test.mjs && npm --prefix chat test",
     "preview": "vite preview",
     "contributions": "node scripts/fetch-contributions.mjs"
   },

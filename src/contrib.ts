@@ -31,13 +31,12 @@ export const calendar = (() => {
   return { weeks, cells, months, total: contributions.total };
 })();
 
-// 1 коммит, 2 коммита, 5 коммитов, 21 коммит
-export const commitsWord = (n: number) => {
-  const d = n % 10;
-  const dd = n % 100;
-  if (d === 1 && dd !== 11) return 'коммит';
-  if (d >= 2 && d <= 4 && (dd < 12 || dd > 14)) return 'коммита';
-  return 'коммитов';
+// GitHub считает также созданные репозитории, pull request и ревью.
+const plurals = new Intl.PluralRules('ru');
+export const contributionLabel = (count: number) => {
+  if (!count) return 'Нет вкладов';
+  const form = plurals.select(count);
+  return `${count} ${form === 'one' ? 'вклад' : form === 'few' ? 'вклада' : 'вкладов'}`;
 };
 
 export const dayLabel = (date: Date) => `${date.getUTCDate()} ${MONTHS_OF[date.getUTCMonth()]}`;
