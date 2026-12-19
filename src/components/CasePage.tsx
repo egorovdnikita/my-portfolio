@@ -156,8 +156,10 @@ function Section({ section }: { section: CaseSection }) {
   const media = section.media?.map((m, i) => <Media key={i} item={m} />);
   const answers = (
     <ul className="case-answers">
-      {section.answers.map((a) => (
-        <li key={a}>{a}</li>
+      {section.answers.map((answer) => typeof answer === 'string' ? (
+        <li key={answer}>{answer}</li>
+      ) : (
+        <li key={answer.strong}><strong>{answer.strong}</strong>{answer.rest}</li>
       ))}
     </ul>
   );
