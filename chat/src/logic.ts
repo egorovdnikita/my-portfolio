@@ -1,7 +1,7 @@
 // Логика бота без зависимостей от Cloudflare: проверки, запретные темы, выбор ответа по близости.
 // Бот ничего не генерирует — только отдаёт готовые ответы из базы.
 
-import { lastSubject, topicFor } from './dialogue.ts';
+import { countQuestion, lastSubject, topicFor } from './dialogue.ts';
 
 /** answer и variants — разные формулировки одного ответа; draft — додумано, ждёт проверки Никиты */
 export type Entry = {
@@ -192,7 +192,7 @@ function singleReply(kb: Kb, text: string, asked: string[], compact = false): Re
   const key = body.replace(briefRequest, '');
   if (forbiddenByWords(text) || restricted.has(raw) || restricted.has(key)) return personal();
   const index = questionsOf(kb);
-  const exact = index.get(raw) ?? index.get(key);
+  const exact = index.get(raw) ?? index.get(key) ?? index.get(countQuestion(kb.caseId, key) ?? '');
   if (exact?.entry.draft) return personal();
 
   // «Что в итоге?» может относиться к эксперименту, а «если коротко?» — к предыдущей теме.

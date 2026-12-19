@@ -179,3 +179,28 @@ test('Два вопроса получают два ответа по поряд
   assert.equal(directReply(design, 'Что такое Базис и Лицей?', [])?.entryId, 'rostelecom-cases');
   assert.equal(directReply(design, 'Твоя роль и как связаться?', [])?.telegram, true);
 });
+
+test('Вопрос о количестве в Figma или в кассе сохраняет предмет подсчёта', () => {
+  const [cashier, design] = cases;
+  for (const [q, matcher] of [
+    ['А сколько всего коллекций переменных в Figma?', /семь коллекций/i],
+    ['Сколько у вас в фигме переменных?', /348 переменных/],
+    ['Подскажи, сколько у вас всего базовых компонентов в дизайн-системе?', /25 базовых/],
+    ['Сколько сейчас брендов в системе?', /четыре бренда/],
+    ['У вас сколько было дизайнеров?', /пять дизайнеров/],
+    ['Сколько слоёв в дизайн системе?', /три слоя/i],
+  ] as const) {
+    assert.match(directReply(design, q, ['tokens'])!.messages[0], matcher, q);
+  }
+  for (const [q, matcher] of [
+    ['Сколько всего способов оплаты в кассе?', /40/],
+    ['Сколько валют у вас в кассе?', /8 валют/],
+    ['Сколько экранов ты нарисовал для кассы?', /900/],
+  ] as const) {
+    assert.match(directReply(cashier, q, [])!.messages[0], matcher, q);
+  }
+  assert.equal(directReply(design, 'Сколько сейчас стоит Figma?', [])?.status, 'personal');
+  assert.equal(directReply(design, 'Сколько стоит создание компонентов в Figma?', []), undefined);
+  assert.equal(directReply(design, 'Сколько всего коллекций книг?', []), undefined);
+  assert.equal(directReply(cashier, 'Сколько переменных в Figma?', []), undefined);
+});
