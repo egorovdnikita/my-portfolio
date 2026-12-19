@@ -11,6 +11,8 @@ export type Entry = {
   variants?: string[][];
   /** Самостоятельное резюме для просьбы ответить кратко или для двух вопросов сразу. */
   brief?: string;
+  /** Объяснение без профессиональных терминов по просьбе посетителя. */
+  plain?: string[];
   /** Точный ответ на отдельный вопрос внутри темы. Ключ совпадает со строкой из questions. */
   specific?: Record<string, string[]>;
   related: string[];
@@ -184,12 +186,18 @@ export function questionBody(text: string): string {
   return /\p{L}/u.test(body) ? body : text;
 }
 
+const plainRequest = /^(?:(?:я )?не понял[а]? |непонятно )?(?:(?:можно|давай|объясни|объясните|расскажи|скажи|можешь объяснить|можешь рассказать|если) )?(?:проще|попроще|без (?:терминов|жаргона)|простыми словами|по простому|по-простому)(?: |$)/;
+const confused = /^(?:(?:я )?не понял[а]?|ничего не понял[а]?|непонятно|что это значит|это как|что это такое|как это понять)$/;
+
 const briefRequest = /^(?:(?:можно|давай|если|скажи|расскажи) )?(?:коротко|кратко|покороче|вкратце|в двух словах|одним предложением)(?: |$)/;
 
 function singleReply(kb: Kb, text: string, asked: string[], compact = false): Reply | undefined {
   const raw = questionKey(text);
   const body = questionKey(questionBody(text)).replace(/^(?:а|и) /, '');
-  const key = body.replace(briefRequest, '');
+  const basic = body.replace(plainRequest, '').replace(/ (?:простыми словами|без терминов)$/, '');
+  const plain = body !== basic || confused.test(body);
+  const subject = plain ? basic.replace(/^(?:объясни|расскажи) /, '') : basic;
+  const key = confused.test(body) ? '' : subject.replace(briefRequest, '');
   if (forbiddenByWords(text) || restricted.has(raw) || restricted.has(key)) return personal();
   const index = questionsOf(kb);
   const exact = index.get(raw) ?? index.get(key) ?? index.get(countQuestion(kb.caseId, key) ?? '');
@@ -207,7 +215,9 @@ function singleReply(kb: Kb, text: string, asked: string[], compact = false): Re
   if (!entry) return undefined;
   const questionIndex = exact?.entry === entry ? exact.questionIndex : undefined;
   const reply = answerOf(kb, entry, asked, { score: 1, questionIndex });
-  if (compact || body !== key) {
+  if (plain && entry.plain && !compact) {
+    reply.messages = entry.plain;
+  } else if (compact || body !== key) {
     // В частном ответе первая фраза уже отвечает на вопрос, резюме всей темы может быть не к месту.
     const specific = questionIndex !== undefined && entry.specific?.[entry.questions[questionIndex]];
     if (specific) reply.messages = [specific[0]];

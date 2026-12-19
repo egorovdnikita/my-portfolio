@@ -204,3 +204,41 @@ test('Вопрос о количестве в Figma или в кассе сох�
   assert.equal(directReply(design, 'Сколько всего коллекций книг?', []), undefined);
   assert.equal(directReply(cashier, 'Сколько переменных в Figma?', []), undefined);
 });
+
+test('После просьбы объяснить проще бот раскрывает ту же тему на понятном примере', () => {
+  for (const kb of cases) {
+    for (const entry of kb.entries.filter((e) => e.plain)) {
+      const lines = entry.plain!;
+      assert.ok(!entry.draft && lines.length >= 1 && lines.length <= 3, entry.id);
+      assert.notDeepEqual(lines, entry.answer);
+      for (const line of lines) {
+        assert.ok(line.trim().length && line.length <= 52, line);
+        assert.doesNotMatch(line, /1win|jetton|tonplay|https?:|@|[ВB]1\b/i);
+      }
+      const reply = directReply(kb, 'Не понял, объясни проще', [entry.id, 'thanks'])!;
+      assert.equal(reply.entryId, entry.id);
+      assert.deepEqual(reply.messages, lines);
+    }
+    for (const draft of kb.entries.filter((e) => e.draft)) {
+      const q = 'Объясни простыми словами, ' + draft.questions[0];
+      assert.equal(directReply(kb, q, ['role'])?.status, 'personal', q);
+    }
+  }
+  const [cashier, design] = cases;
+  assert.match(directReply(cashier, 'А попроще?', ['unique-amount'])!.messages.join(' '), /2 014/);
+  for (const q of ['Объясни токены простыми словами', 'Что такое токены без терминов?', 'Объясни проще, что такое токены']) {
+    assert.deepEqual(directReply(design, q, [])?.messages, design.entries.find((e) => e.id === 'tokens')!.plain, q);
+  }
+  assert.equal(directReply(design, 'Что это значит?', ['architecture'])?.entryId, 'architecture');
+});
+
+test('Разговорные вопросы о портфолио и опыте получают ответ без поиска', () => {
+  for (const kb of cases) {
+    for (const [q, id] of [
+      ['Где учился?', 'education'], ['Какой стек фронтенда?', 'tech-stack'],
+      ['Ссылка на прод?', 'prod'], ['Есть работы на Behance?', 'portfolio'],
+      ['Сколько это заняло времени?', 'period'], ['Ты это делал один?', 'team'],
+    ]) assert.equal(directReply(kb, q, [])?.entryId, id, q);
+    assert.equal(directReply(kb, 'Где учился мой друг?', []), undefined);
+  }
+});
