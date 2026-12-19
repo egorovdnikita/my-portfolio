@@ -4,10 +4,23 @@
 import { topicFor } from './dialogue.ts';
 
 /** answer и variants — разные формулировки одного ответа; draft — додумано, ждёт проверки Никиты */
-export type Entry = { id: string; questions: string[]; answer: string[]; variants?: string[][]; related: string[]; starter: boolean; draft?: boolean; common?: boolean; telegram?: boolean };
+export type Entry = {
+  id: string;
+  questions: string[];
+  answer: string[];
+  variants?: string[][];
+  /** Точный ответ на отдельный вопрос внутри темы. Ключ совпадает со строкой из questions. */
+  specific?: Record<string, string[]>;
+  related: string[];
+  starter: boolean;
+  draft?: boolean;
+  common?: boolean;
+  telegram?: boolean;
+};
 export type Kb = { caseId: string; entries: Entry[] };
 /** Векторы формулировок: для каждой записи — по вектору на вопрос, в том же порядке */
 export type KbVectors = Record<string, ArrayLike<number>[]>;
+type Match = { score: number; questionIndex?: number };
 
 export type Status = 'answer' | 'clarify' | 'personal' | 'blocked' | 'limited';
 export type Suggestion = { id: string; text: string };
@@ -30,7 +43,11 @@ export const TEXT = {
 export type Rng = () => number;
 const pick = <T>(list: T[], rng: Rng): T => list[Math.floor(rng() * list.length) % list.length];
 /** При повторном вопросе показываем следующую формулировку той же записи. */
-function answerText(entry: Entry, asked: string[]): string[] {
+function answerText(entry: Entry, asked: string[], questionIndex?: number): string[] {
+  if (questionIndex !== undefined) {
+    const specific = entry.specific?.[entry.questions[questionIndex]];
+    if (specific) return specific;
+  }
   const forms = [entry.answer, ...(entry.variants ?? [])];
   const times = asked.filter((id) => id === entry.id).length;
   return forms[times % forms.length];
@@ -94,10 +111,14 @@ export function cosine(a: ArrayLike<number>, b: ArrayLike<number>): number {
   return na && nb ? dot / Math.sqrt(na * nb) : 0;
 }
 
-/** Лучшая близость вопроса к каждой записи, по убыванию */
-export function rank(vector: ArrayLike<number>, vectors: KbVectors): { id: string; score: number }[] {
+/** Запоминаем, какой именно вопрос оказался ближе всего внутри темы. */
+export function rank(vector: ArrayLike<number>, vectors: KbVectors) {
   return Object.entries(vectors)
-    .map(([id, list]) => ({ id, score: Math.max(...list.map((v) => cosine(vector, v))) }))
+    .map(([id, list]) => {
+      const scores = list.map((v) => cosine(vector, v));
+      const score = Math.max(...scores);
+      return { id, score, questionIndex: scores.indexOf(score) };
+    })
     .sort((a, b) => b.score - a.score);
 }
 
@@ -117,9 +138,10 @@ export function starters(kb: Kb): Suggestion[] {
   return kb.entries.filter((e) => e.starter && !e.draft).slice(0, 3).map(suggestion);
 }
 
-export function answerOf(kb: Kb, entry: Entry, asked: string[], score?: number, rng: Rng = Math.random): Reply {
+export function answerOf(kb: Kb, entry: Entry, asked: string[], match?: Match, rng: Rng = Math.random): Reply {
+  const score = match?.score;
   if (entry.draft) return personal(score, rng);
-  return { status: 'answer', messages: answerText(entry, asked), telegram: entry.telegram, suggestions: relatedOf(kb, entry, [...asked, entry.id]), entryId: entry.id, score };
+  return { status: 'answer', messages: answerText(entry, asked, match?.questionIndex), telegram: entry.telegram, suggestions: relatedOf(kb, entry, [...asked, entry.id]), entryId: entry.id, score };
 }
 
 export const personal = (score?: number, rng: Rng = Math.random): Reply => ({ status: 'personal', messages: [pick(TEXT.personal, rng)], suggestions: [], score });
@@ -129,14 +151,17 @@ export const blocked = (rng: Rng = Math.random): Reply => ({ status: 'blocked', 
 const questionKey = (text: string) => text.toLowerCase().replaceAll('ё', 'е')
   .replace(/[\p{Extended_Pictographic}\uFE0F]/gu, ' ').replace(/[,!?.…:]+/g, ' ').replace(/\s+/g, ' ').trim();
 const restricted = new Set(FORBIDDEN_EXAMPLES.map(questionKey));
-const indexes = new WeakMap<Kb, Map<string, Entry>>();
+type Exact = { entry: Entry; questionIndex: number };
+const indexes = new WeakMap<Kb, Map<string, Exact>>();
 
 // База загружается один раз на весь срок жизни Worker.
-function questionsOf(kb: Kb): Map<string, Entry> {
+function questionsOf(kb: Kb): Map<string, Exact> {
   let index = indexes.get(kb);
   if (!index) {
     index = new Map();
-    for (const e of kb.entries) for (const q of e.questions) index.set(questionKey(q), e);
+    for (const entry of kb.entries) {
+      for (const [questionIndex, q] of entry.questions.entries()) index.set(questionKey(q), { entry, questionIndex });
+    }
     indexes.set(kb, index);
   }
   return index;
@@ -162,30 +187,34 @@ export function directReply(kb: Kb, text: string, asked: string[]): Reply | unde
   if (forbiddenByWords(text) || restricted.has(raw) || restricted.has(key)) return personal();
   const index = questionsOf(kb);
   const exact = index.get(raw) ?? index.get(key);
-  if (exact?.draft) return personal();
+  if (exact?.entry.draft) return personal();
   // Внутри рассказа об эксперименте «Что в итоге?» означает результат теста.
-  if (exact && (!asked.length || !['more-detail', 'growth-proof', 'result'].includes(exact.id))) {
-    return answerOf(kb, exact, asked, 1);
+  const contextual = asked.length && ['more-detail', 'growth-proof', 'result'].includes(exact?.entry.id ?? '');
+  if (exact && !contextual) {
+    return answerOf(kb, exact.entry, asked, { score: 1, questionIndex: exact.questionIndex });
   }
   const short = key.replace(/[‐‑–—-]/g, ' ').replace(/\s+/g, ' ')
     .replace(/(^| )[аa][ /]?[бbв](?= |$)/g, '$1a/b');
   const topic = topicFor(kb.caseId, short, asked);
   const next = topic ? kb.entries.find((e) => e.id === topic && !e.draft) : undefined;
-  const entry = next ?? exact;
-  return entry ? answerOf(kb, entry, asked, 1) : undefined;
+  const entry = next ?? exact?.entry;
+  if (!entry) return undefined;
+  const questionIndex = exact?.entry === entry ? exact.questionIndex : undefined;
+  return answerOf(kb, entry, asked, { score: 1, questionIndex });
 }
 
 /** Решение по близости: уверенно — ответ; близко — ответ по ближайшей теме с уточнением; иначе — «спросите лично» */
-export function decide(kb: Kb, ranked: { id: string; score: number }[], asked: string[], rng: Rng = Math.random): Reply {
+export function decide(kb: Kb, ranked: (Match & { id: string })[], asked: string[], rng: Rng = Math.random): Reply {
   const best = ranked[0];
   if (!best || best.score < CLARIFY_AT) return personal(best?.score, rng);
   // Если ближе всего черновик, не подменяем его менее подходящим ответом.
   const entry = kb.entries.find((e) => e.id === best.id);
   if (!entry || entry.draft) return personal(best.score, rng);
-  if (best.score >= ANSWER_AT) return answerOf(kb, entry, asked, best.score, rng);
+  if (best.score >= ANSWER_AT) return answerOf(kb, entry, asked, best, rng);
   // Болтовня и общие вопросы (возраст, город, привет) — только при уверенном совпадении: «если я правильно понял: 26 лет» на вопрос о росте звучит нелепо
   if (entry.common) return personal(best.score, rng);
-  const reply = answerOf(kb, entry, asked, best.score, rng);
+  // При слабом совпадении не переносим частный ответ (например, «нет») на другой вопрос.
+  const reply = answerOf(kb, entry, asked, { score: best.score }, rng);
   return { ...reply, status: 'clarify', messages: [...reply.messages, ...TEXT.clarify], suggestions: [] };
 }
 

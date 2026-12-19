@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { FORBIDDEN_EXAMPLES, rank, type Kb } from '../src/logic.ts';
+import { decide, directReply, FORBIDDEN_EXAMPLES, rank, type Kb } from '../src/logic.ts';
 import { loadVectors, type VectorIndex } from '../src/vectors.ts';
 
 const read = (name: string) => readFileSync(new URL(`../kb/${name}`, import.meta.url));
@@ -61,8 +61,44 @@ test('помощь предлагает вопросы для обоих кей�
 test('публичные ответы и их варианты не повторяют черновики об уровне языка и ведении roadmap', () => {
   for (const kb of [...cases, common]) for (const entry of kb.entries) {
     if (entry.draft) continue;
-    for (const messages of [entry.answer, ...(entry.variants ?? [])]) {
+    for (const messages of [entry.answer, ...(entry.variants ?? []), ...Object.values(entry.specific ?? {})]) {
       assert.doesNotMatch(messages.join(' '), /[BВ]1|roadmap системы вёл я|я вёл roadmap/i, entry.id);
     }
   }
+});
+
+test('Частные ответы доступны для своих вопросов напрямую и через векторный поиск', () => {
+  for (const source of cases) {
+    const kb = { ...source, entries: [...source.entries, ...common.entries] };
+    const all = { ...vectors.cases[kb.caseId], ...vectors.common };
+    for (const entry of kb.entries) {
+      for (const [q, expected] of Object.entries(entry.specific ?? {})) {
+        const index = entry.questions.indexOf(q);
+        assert.ok(!entry.draft && index >= 0, q);
+        assert.ok(expected.length > 0 && expected.length <= 3, q);
+        for (const line of expected) {
+          assert.ok(line.trim() && line.length <= 52, line);
+          assert.doesNotMatch(line, /1win|jetton|tonplay|https?:|@/i);
+          if (entry.telegram) assert.doesNotMatch(line, /Telegram/i);
+        }
+        const direct = directReply(kb, 'Привет! Подскажи, ' + q.toLowerCase(), [entry.id]);
+        assert.equal(direct?.entryId, entry.id, q);
+        assert.deepEqual(direct.messages, expected, q);
+        const ranked = rank(all[entry.id][index], all);
+        assert.equal(ranked[0].questionIndex, index, q);
+        assert.deepEqual(decide(kb, ranked, []).messages, expected, q);
+      }
+    }
+  }
+});
+
+test('Вопрос об исполнителе не подменяется рассказом о тесте, а общий ответ остаётся доступен', () => {
+  const lead = directReply(cashier, 'Кто вёл тест?', [])!;
+  assert.match(lead.messages[0], /дизайнер из моей команды/i);
+  const experiment = directReply(cashier, 'Что тестировали?', [lead.entryId!])!;
+  assert.match(experiment.messages.join(' '), /быстр.*вывод|вывод.*быстр/i);
+  assert.equal(experiment.entryId, lead.entryId);
+  const questionIndex = cashier.entries.find((e) => e.id === lead.entryId)!.questions.indexOf('Кто вёл тест?');
+  const uncertain = decide(cashier, [{ id: 'ab-test', score: 0.72, questionIndex }], []);
+  assert.notEqual(uncertain.messages[0], lead.messages[0]);
 });
