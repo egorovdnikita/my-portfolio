@@ -1,7 +1,7 @@
 // Прогон тестового набора test/questions.json через ту же логику, что в воркере.
 // Нужны CLOUDFLARE_ACCOUNT_ID и CLOUDFLARE_API_TOKEN, как для npm run embed.
 import { readFileSync } from 'node:fs';
-import { clean, cosine, decide, FORBIDDEN_AT, forbiddenByWords, rank } from '../src/logic.ts';
+import { clean, cosine, decide, directReply, FORBIDDEN_AT, rank } from '../src/logic.ts';
 import { loadVectors } from '../src/vectors.ts';
 // FLOAT=1 — сверка на векторах без квантования (kb/vectors.float.json от FLOAT=1 npm run embed)
 function readVectors() {
@@ -35,7 +35,8 @@ async function embed(texts) {
 }
 
 function reply(caseId, text, vector) {
-  if (forbiddenByWords(clean(text))) return { status: 'personal', why: 'слово' };
+  const direct = directReply(kbs[caseId], clean(text), []);
+  if (direct) return { ...direct, top: { id: direct.entryId, score: direct.score ?? 0 }, why: 'точное совпадение или запрет' };
   const f = Math.max(...vectors.forbidden.map((v) => cosine(vector, v)));
   if (f >= FORBIDDEN_AT) return { status: 'personal', why: `запрет ${f.toFixed(2)}` };
   const ranked = rank(vector, { ...vectors.cases[caseId], ...vectors.common });

@@ -103,16 +103,17 @@ export function relatedOf(kb: Kb, entry: Entry, asked: string[]): Suggestion[] {
   return entry.related
     .filter((id) => !asked.includes(id))
     .map((id) => kb.entries.find((e) => e.id === id))
-    .filter((e): e is Entry => !!e)
+    .filter((e): e is Entry => !!e && !e.draft)
     .slice(0, 2)
     .map(suggestion);
 }
 
 export function starters(kb: Kb): Suggestion[] {
-  return kb.entries.filter((e) => e.starter).slice(0, 3).map(suggestion);
+  return kb.entries.filter((e) => e.starter && !e.draft).slice(0, 3).map(suggestion);
 }
 
 export function answerOf(kb: Kb, entry: Entry, asked: string[], score?: number, rng: Rng = Math.random): Reply {
+  if (entry.draft) return personal(score, rng);
   return { status: 'answer', messages: answerText(entry, rng), suggestions: relatedOf(kb, entry, [...asked, entry.id]), entryId: entry.id, score };
 }
 
@@ -120,23 +121,36 @@ export const personal = (score?: number, rng: Rng = Math.random): Reply => ({ st
 export const limited = (): Reply => ({ status: 'limited', messages: [TEXT.limited[0]], suggestions: [] });
 export const blocked = (rng: Rng = Math.random): Reply => ({ status: 'blocked', messages: [pick(TEXT.blocked, rng)], suggestions: [] });
 
+const questionKey = (text: string) => text.trim().toLowerCase().replaceAll('ё', 'е').replace(/[?!.]+$/, '').trimEnd();
+const restricted = new Set(FORBIDDEN_EXAMPLES.map(questionKey));
+
+/** Точные формулировки не нуждаются в модели. Запреты по словам и явные запреты сохраняют приоритет. */
+export function directReply(kb: Kb, text: string, asked: string[]): Reply | undefined {
+  const key = questionKey(text);
+  if (forbiddenByWords(text) || restricted.has(key)) return personal();
+  const entry = kb.entries.find((e) => e.questions.some((question) => questionKey(question) === key));
+  return entry && answerOf(kb, entry, asked, 1);
+}
+
 /** Решение по близости: уверенно — ответ; близко — ответ по ближайшей теме со вступлением; иначе — «спросите лично» */
 export function decide(kb: Kb, ranked: { id: string; score: number }[], asked: string[], rng: Rng = Math.random): Reply {
   const best = ranked[0];
   if (!best || best.score < CLARIFY_AT) return personal(best?.score, rng);
-  const entry = kb.entries.find((e) => e.id === best.id)!;
+  // Если ближе всего черновик, не подменяем его менее подходящим ответом.
+  const entry = kb.entries.find((e) => e.id === best.id);
+  if (!entry || entry.draft) return personal(best.score, rng);
   if (best.score >= ANSWER_AT) return answerOf(kb, entry, asked, best.score, rng);
   // Болтовня и общие вопросы (возраст, город, привет) — только при уверенном совпадении: «если я правильно понял: 26 лет» на вопрос о росте звучит нелепо
   if (entry.common) return personal(best.score, rng);
   return { status: 'clarify', messages: [pick(TEXT.clarify, rng), ...answerText(entry, rng)], suggestions: [], entryId: best.id, score: best.score };
 }
 
-/** Телефоны, e-mail и ссылки — в [скрыто] перед записью в журнал */
+/** Скрываем контакты перед поиском, записью в журнал и отправкой сводки. */
 export function scrub(text: string): string {
   return text
-    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[скрыто]')
-    .replace(/(https?:\/\/|www\.)\S+/gi, '[скрыто]')
-    .replace(/\b[\w-]+\.(ru|com|net|org|io|me|dev|app|рф)(\/\S*)?/gi, '[скрыто]')
-    .replace(/@[\w_]{3,}/g, '[скрыто]')
-    .replace(/\+?\d[\d\s()\-]{7,}\d/g, '[скрыто]');
+    .replace(/(?:https?:\/\/|www\.)\S+/giu, '[скрыто]')
+    .replace(/[\p{L}\p{M}\p{N}_.+%-]+@(?:[\p{L}\p{M}\p{N}_-]+(?:\.[\p{L}\p{M}\p{N}_-]+)*|\[скрыто\])/gu, '[скрыто]')
+    .replace(/(?:[\p{L}\p{M}\p{N}_-]+\.)+(?:\p{L}{2,63}|xn--[\w-]+)(?![\p{L}\p{N}-])(?::\d+)?(?:[/?#]\S*)?/giu, '[скрыто]')
+    .replace(/@[\p{L}\p{N}_]{3,}/gu, '[скрыто]')
+    .replace(/\+?\(?\d(?:[\s().\p{Pd}]*\d){6,}/gu, '[скрыто]');
 }

@@ -8,7 +8,6 @@ import vectorsIndex from '../kb/vectors.index.json';
 import { loadVectors, type VectorIndex } from './vectors';
 import {
   type Kb,
-  type KbVectors,
   type Reply,
   answerOf,
   blocked,
@@ -16,7 +15,7 @@ import {
   cosine,
   decide,
   FORBIDDEN_AT,
-  forbiddenByWords,
+  directReply,
   limited,
   personal,
   rank,
@@ -105,16 +104,34 @@ async function ask(env: Env, body: { caseId?: unknown; text?: unknown; entryId?:
   const text = clean(typeof body.text === 'string' ? body.text.slice(0, 1000) : '');
   if (!validInput(text)) return { reply: blocked() };
 
-  // 3. Запретные темы по словам — без запроса к модели
-  if (forbiddenByWords(text)) return { reply: personal(), caseId: kb.caseId, question: text };
+  // 3. Однозначные ответы и запреты не требуют запроса к модели.
+  const direct = directReply(kb, text, asked);
+  if (direct) return { reply: direct, caseId: kb.caseId, question: text };
 
   if (await globalOverLimit(env)) return { reply: limited() };
 
-  // 3–5. Вектор вопроса: сначала запретные примеры, затем база кейса
-  const vector = await embed(env, text);
+  // 4. Для остальных формулировок сначала проверяем сходство с запретными примерами.
+  const vector = await embed(env, scrub(text));
   if (VECTORS.forbidden.some((v) => cosine(vector, v) >= FORBIDDEN_AT)) return { reply: personal(), caseId: kb.caseId, question: text };
   const reply = decide(kb, rank(vector, { ...VECTORS.cases[kb.caseId], ...VECTORS.common }), asked);
   return { reply, caseId: kb.caseId, question: text };
+}
+
+/** Старые записи чистим порциями, не перезаписывая уже обработанные или изменённые вопросы. */
+async function scrubHistory(db: D1Database) {
+  // Случайная порция, чтобы обычные вопросы с цифрами не закрывали доступ к следующим.
+  const { results } = await db.prepare(
+    `SELECT id, question FROM log WHERE question GLOB '*[@.0-9]*'
+     ORDER BY random() LIMIT ?`,
+  ).bind(1000).all<{ id: number; question: string }>();
+  const updates: D1PreparedStatement[] = [];
+  for (const { id, question } of results) {
+    const masked = scrub(question);
+    if (masked === question) continue;
+    updates.push(db.prepare('UPDATE log SET question = ? WHERE id = ? AND question = ?').bind(masked, id, question));
+    if (updates.length === 40) break;
+  }
+  if (updates.length) await db.batch(updates);
 }
 
 /** Сводка за неделю в Telegram и очистка журнала старше 90 дней */
@@ -137,7 +154,7 @@ async function weekly(env: Env) {
     ...(top.results.length ? top.results.map((r) => `${title(r.case_id)} · ${r.entry_id} — ${r.n}`) : ['—']),
     '',
     'Без ответа:',
-    ...(missed.results.length ? missed.results.map((r) => `${title(r.case_id)} (${r.status}): ${r.question}`) : ['—']),
+    ...(missed.results.length ? missed.results.map((r) => `${title(r.case_id)} (${r.status}): ${scrub(r.question)}`) : ['—']),
   ];
   let text = lines.join('\n');
   if (text.length > 4000) text = text.slice(0, 3990) + '\n…';
@@ -186,6 +203,10 @@ export default {
   },
 
   async scheduled(_event: ScheduledController, env: Env) {
-    await weekly(env);
+    try {
+      await weekly(env);
+    } finally {
+      await scrubHistory(env.DB);
+    }
   },
 };
