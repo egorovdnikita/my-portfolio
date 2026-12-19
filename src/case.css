@@ -457,6 +457,8 @@ html.is-locked body { background: var(--bg-page-case); }
 
 .case-chat { position: relative; }
 .case-chat-turn { display: flex; flex-direction: column; gap: 12px; }
+.case-chat .case-question,
+.case-chat .case-answers li { overflow-wrap: anywhere; }
 .case-chat .case-answers a { color: var(--accent-base); text-decoration: underline; text-underline-position: from-font; }
 .case-chat .case-answers li { animation: case-chat-in 0.25s cubic-bezier(0.22, 1, 0.36, 1); }
 @keyframes case-chat-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } }

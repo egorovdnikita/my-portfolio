@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { type CaseMedia, type CaseSection, type CaseStudy } from '../cases';
 import { icons } from '../content';
 import { Icon } from './Cards';
@@ -13,16 +13,54 @@ type Props = {
   onClose: () => void;
 };
 
+function cycleFocus(event: KeyboardEvent<HTMLElement>) {
+  if (event.key !== 'Tab') return;
+  const controls = event.currentTarget.querySelectorAll<HTMLElement>(
+    'button:enabled, input:enabled, a[href], [tabindex="0"]',
+  );
+  const first = controls[0];
+  const last = controls[controls.length - 1];
+  if (event.target === (event.shiftKey ? first : last)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  }
+}
+
 /**
  * Панель кейса справа от переписки (на узком экране — поверх неё).
  * При прокрутке крупный заголовок уходит вверх, а в закреплённой шапке плавно появляется его короткая версия —
  * как имя в профиле Telegram.
  */
 export function CasePage({ study, closing, onClose }: Props) {
+  const panelRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const [dock, setDock] = useState<HTMLDivElement | null>(null);
+  const [modal, setModal] = useState(false);
+
+  // Когда панель перекрывает главную, скрытые ссылки должны уйти из порядка Tab.
+  useLayoutEffect(() => {
+    const home = document.querySelector<HTMLElement>('.chat-surface');
+    const preview = home?.querySelector<HTMLAnchorElement>(`a[href="#/case/${study.id}"]`);
+    const narrow = window.matchMedia('(max-width: 1099px)');
+    const sync = () => {
+      setModal(narrow.matches);
+      home?.toggleAttribute('inert', narrow.matches);
+      if (narrow.matches && !panelRef.current?.contains(document.activeElement)) {
+        closeRef.current?.focus({ preventScroll: true });
+      }
+    };
+    closeRef.current?.focus({ preventScroll: true });
+    sync();
+    narrow.addEventListener('change', sync);
+    return () => {
+      narrow.removeEventListener('change', sync);
+      home?.removeAttribute('inert');
+      preview?.focus({ preventScroll: true });
+    };
+  }, [study.id]);
 
   // Новый кейс — с начала
   useEffect(() => {
@@ -59,15 +97,22 @@ export function CasePage({ study, closing, onClose }: Props) {
 
   return (
     <>
-    <button type="button" className={`case-backdrop${closing ? ' is-closing' : ''}`} aria-label="Закрыть кейс" onClick={onClose} />
-    <aside className={`case${study.id === '1win' ? ' case--ds' : ''}${closing ? ' is-closing' : ''}`} role="dialog" aria-modal="false" aria-label={study.title}>
+    <button type="button" className={`case-backdrop${closing ? ' is-closing' : ''}`} tabIndex={-1} aria-label="Закрыть кейс" onClick={onClose} />
+    <aside
+      ref={panelRef}
+      className={`case${study.id === '1win' ? ' case--ds' : ''}${closing ? ' is-closing' : ''}`}
+      role="dialog"
+      aria-modal={modal}
+      aria-label={study.title}
+      onKeyDown={modal ? cycleFocus : undefined}
+    >
       <div className="case-card">
         <div ref={scrollRef} className="case-scroll">
           <div ref={barRef} className="case-bar">
             <span className="case-bar-title" aria-hidden>
               {study.title}
             </span>
-            <button type="button" className="case-close" aria-label="Закрыть кейс" onClick={onClose}>
+            <button ref={closeRef} type="button" className="case-close" aria-label="Закрыть кейс" onClick={onClose}>
               <Icon src={icons.close} size={32} className="icon--strong" />
             </button>
           </div>

@@ -8,6 +8,11 @@ import { useMessageWidth } from './useMessageWidth';
 const CASE_CLOSE_MS = 200;
 const caseIds = new Set([previews.cashier.open.caseId, previews.ds.open.caseId]);
 
+// Vite при повторном import пропускает уже запрошенный CSS, даже если тот не загрузился.
+// Разделяем одну попытку между предзагрузкой и переходом до обновления страницы.
+let caseRequest: Promise<typeof import('./components/CasePage')> | undefined;
+const loadCase = () => (caseRequest ??= import('./components/CasePage'));
+
 // Кейс открывается по адресу #/case/<id>: ссылку можно скопировать и отправить
 const caseFromHash = () => {
   const m = window.location.hash.match(/^#\/case\/([\w-]+)/);
@@ -147,7 +152,15 @@ function PreviewCard({ item, onOpenCase, className = '' }: { item: Preview; onOp
   if ('caseId' in item.open) {
     const id = item.open.caseId;
     return (
-      <a className={`preview ${className}`} href={`#/case/${id}`} onClick={(e) => (e.preventDefault(), onOpenCase(id))}>
+      <a
+        className={`preview ${className}`}
+        href={`#/case/${id}`}
+        onClick={(e) => {
+          if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          e.preventDefault();
+          onOpenCase(id);
+        }}
+      >
         {body}
       </a>
     );
@@ -259,7 +272,7 @@ export default function App({ initialDay }: { initialDay: string }) {
     if (!caseId || caseModule) return;
     let active = true;
     setCaseLoadFailed(false);
-    import('./components/CasePage').then(
+    loadCase().then(
       (module) => { if (active) setCaseModule(module); },
       () => { if (active) setCaseLoadFailed(true); },
     );
@@ -272,7 +285,7 @@ export default function App({ initialDay }: { initialDay: string }) {
     let active = true;
     let idle: number | undefined;
     const prefetch = () => {
-      const run = () => import('./components/CasePage').then((module) => { if (active) setCaseModule(module); }, () => {});
+      const run = () => loadCase().then((module) => { if (active) setCaseModule(module); }, () => {});
       idle = typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(run, { timeout: 3000 }) : setTimeout(run, 1500);
     };
     if (document.readyState === 'complete') prefetch();

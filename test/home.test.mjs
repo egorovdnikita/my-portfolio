@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { JSDOM } from 'jsdom';
@@ -25,7 +25,10 @@ test('Главная гидратируется, чат восстанавлив
   globalThis.document = window.document;
   globalThis.requestAnimationFrame = window.requestAnimationFrame.bind(window);
   globalThis.cancelAnimationFrame = window.cancelAnimationFrame.bind(window);
-  window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+  const narrow = Object.assign(new window.EventTarget(), { matches: false });
+  window.matchMedia = query => query === '(max-width: 1099px)'
+    ? narrow
+    : { matches: false, addEventListener() {}, removeEventListener() {} };
   window.HTMLElement.prototype.scrollTo = () => {};
   document.fonts ??= { ready: Promise.resolve() };
   globalThis.IntersectionObserver = class {
@@ -63,23 +66,74 @@ test('Главная гидратируется, чат восстанавлив
     assert.deepEqual(hydrationErrors, []);
 
     const input = await waitFor(() => document.querySelector('.case-chat-input'));
+    const home = container.querySelector('.chat-surface');
+    const close = container.querySelector('.case-close');
+    const cashier = home.querySelector('a[href="#/case/1win-product"]');
+    const ds = home.querySelector('a[href="#/case/1win"]');
+    assert.equal(document.activeElement, close);
+    assert.equal(home.hasAttribute('inert'), false);
+
+    // При сужении окна фокус с левой колонки переходит в панель и остаётся там.
+    cashier.focus();
+    narrow.matches = true;
+    narrow.dispatchEvent(new window.Event('change'));
+    await waitFor(() => container.querySelector('.case[aria-modal="true"]'));
+    assert.ok(home.hasAttribute('inert'));
+    assert.equal(document.activeElement, close);
+    const tab = shiftKey => document.activeElement.dispatchEvent(
+      new window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true, shiftKey }),
+    );
+    assert.equal(tab(true), false);
+    assert.equal(document.activeElement, input);
+    assert.equal(tab(false), false);
+    assert.equal(document.activeElement, close);
+    narrow.matches = false;
+    narrow.dispatchEvent(new window.Event('change'));
+    await waitFor(() => container.querySelector('.case[aria-modal="false"]'));
+    assert.equal(home.hasAttribute('inert'), false);
+    assert.equal(tab(true), true);
+
     const setValue = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value').set;
-    setValue.call(input, 'Как устроена касса?');
+    const longQuestion = 'Как устроена касса? https://example.com/' + 'a'.repeat(130);
+    setValue.call(input, longQuestion);
     input.dispatchEvent(new window.Event('input', { bubbles: true }));
     await waitFor(() => !input.form.querySelector('button[type="submit"]').disabled);
     input.form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     await waitFor(() => document.body.textContent.includes('Чат сейчас недоступен') &&
       !document.querySelector('.case-chat-typing'));
     assert.equal(timedOut, true);
+    const assets = new URL('../dist/assets/', import.meta.url);
+    const caseCss = (await readdir(assets)).find(name => /^CasePage-.*\.css$/.test(name));
+    const style = document.createElement('style');
+    style.textContent = await readFile(new URL(caseCss, assets), 'utf8');
+    document.head.appendChild(style);
+    const message = container.querySelector('.case-chat .case-question');
+    assert.equal(message.textContent, longQuestion);
+    assert.equal(window.getComputedStyle(message).overflowWrap, 'anywhere');
+
     setValue.call(input, 'Как устроен вывод?');
     input.dispatchEvent(new window.Event('input', { bubbles: true }));
     await waitFor(() => !input.form.querySelector('button[type="submit"]').disabled);
+
+    // Действие браузера перехватываем только после обработчика React, чтобы JSDOM не сменил адрес.
+    for (const modifier of ['metaKey', 'ctrlKey', 'shiftKey', 'altKey']) {
+      let prevented;
+      document.addEventListener('click', e => {
+        prevented = e.defaultPrevented;
+        e.preventDefault();
+      }, { once: true });
+      ds.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, [modifier]: true }));
+      assert.equal(prevented, false, modifier);
+      assert.equal(window.location.hash, '#/case/1win-product');
+      assert.equal(document.querySelector('.case-chat-input').value, 'Как устроен вывод?');
+    }
 
     const initialLength = window.history.length;
     for (let i = 0; i < 2; i++) {
       window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }));
     }
     await waitFor(() => !container.querySelector('.case'));
+    assert.equal(document.activeElement, cashier);
     assert.equal(window.history.length, initialLength + 1);
     window.history.back();
     await waitFor(() => container.querySelector('.case'));
@@ -93,6 +147,17 @@ test('Главная гидратируется, чат восстанавлив
     await delay(250);
     assert.equal(window.location.hash, '#/case/1win');
     assert.ok(container.querySelector('.case--ds'));
+    assert.equal(document.activeElement, container.querySelector('.case-close'));
+    container.querySelector('.case-close').click();
+    await waitFor(() => !container.querySelector('.case'));
+    assert.equal(document.activeElement, ds);
+    cashier.click();
+    await waitFor(() => container.querySelector('.case'));
+    assert.equal(window.location.hash, '#/case/1win-product');
+    assert.equal(document.activeElement, container.querySelector('.case-close'));
+    window.history.back();
+    await waitFor(() => !container.querySelector('.case'));
+    assert.equal(document.activeElement, cashier);
   } finally {
     root.unmount();
   }
