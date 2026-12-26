@@ -218,10 +218,20 @@ test('Главная гидратируется, чат восстанавлив
     const brands = container.querySelectorAll('.case-brands button');
     assert.equal(brands[1].getAttribute('aria-pressed'), 'true');
     assert.ok(brands[3].disabled);
+    // Сравниваем один и тот же экран у разных брендов.
+    const gallery = () => container.querySelector('.case-brands + .case-gallery');
+    const track = gallery().querySelector('.case-gallery-track');
+    Object.defineProperty(track, 'clientWidth', { value: 552 });
+    track.scrollLeft = 2 * track.clientWidth;
+    track.dispatchEvent(new window.Event('scroll'));
+    const activeSlide = () => gallery().querySelector('[aria-current="true"]').getAttribute('aria-label');
+    await waitFor(() => activeSlide() === 'Слайд 3');
     for (const i of [0, 2, 1]) {
       brands[i].click();
       await waitFor(() => brands[i].getAttribute('aria-pressed') === 'true');
-      const slides = container.querySelectorAll('.case-brands + .case-gallery img');
+      assert.equal(activeSlide(), 'Слайд 3');
+      assert.equal(gallery().querySelector('.case-gallery-track').scrollLeft, 1104);
+      const slides = gallery().querySelectorAll('img');
       assert.equal(slides.length, 4);
       slides.forEach((slide, j) => assert.ok(slide.src.endsWith(`case-ds-code-${i + 1}-${j + 1}.webp`)));
     }

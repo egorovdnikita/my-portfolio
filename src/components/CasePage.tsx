@@ -203,7 +203,7 @@ function BrandGallery({ item }: { item: Extract<CaseMedia, { media: 'brands' }> 
         ))}
         <button type="button" disabled>Soon</button>
       </div>
-      <Gallery key={group.label} slides={group.slides} width={item.width} height={item.height} />
+      <Gallery slides={group.slides} width={item.width} height={item.height} />
     </>
   );
 }
@@ -297,16 +297,17 @@ function Gallery({ background, slides, width, height }: GalleryProps) {
         style={background ? { backgroundImage: `url(${background})` } : undefined}
         onScroll={onScroll}
       >
-        {slides.map((slide) => (
-          <img key={slide.src} src={slide.src} alt={slide.alt} width={width} height={height} loading="lazy" decoding="async" draggable={false} />
+        {/* У всех брендов одинаковый порядок экранов. Меняем источник, сохраняя позицию прокрутки. */}
+        {slides.map((slide, i) => (
+          <img key={i} src={slide.src} alt={slide.alt} width={width} height={height} loading="lazy" decoding="async" draggable={false} />
         ))}
       </div>
       <button type="button" className="case-arrow case-arrow--prev" aria-label="Предыдущий слайд" disabled={active === 0} onClick={() => goTo(active - 1)} />
       <button type="button" className="case-arrow case-arrow--next" aria-label="Следующий слайд" disabled={active === slides.length - 1} onClick={() => goTo(active + 1)} />
       <div className="case-gallery-dots">
-        {slides.map((slide, i) => (
+        {slides.map((_, i) => (
           <button
-            key={slide.src}
+            key={i}
             type="button"
             className={`case-gallery-dot${i === active ? ' is-active' : ''}`}
             aria-label={`Слайд ${i + 1}`}
