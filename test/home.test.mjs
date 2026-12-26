@@ -16,6 +16,21 @@ async function waitFor(check) {
   assert.fail('Интерфейс не перешёл в ожидаемое состояние');
 }
 
+test('В сборке есть оба начертания Inter, ширина анимации задаётся тем же словом, что и буквы', async () => {
+  const dist = new URL('../dist/', import.meta.url);
+  for (const weight of ['Medium', 'SemiBold']) {
+    const font = await readFile(new URL(`fonts/Inter-${weight}-core.woff2`, dist));
+    assert.equal(font.toString('ascii', 0, 4), 'wOF2');
+  }
+  const dom = new JSDOM(await readFile(new URL('index.html', dist), 'utf8'));
+  const words = dom.window.document.querySelectorAll('.fx-word');
+  assert.ok(words.length > 0);
+  for (const word of words) {
+    assert.equal(word.dataset.word, word.querySelector('.fx-letters').textContent);
+  }
+  dom.window.close();
+});
+
 test('Главная гидратируется, чат восстанавливается после таймаута и история кейсов остаётся корректной', async (t) => {
   const html = await readFile(new URL('../dist/index.html', import.meta.url), 'utf8');
   const dom = new JSDOM(html, { url: 'https://example.com/#/case/1win-product', pretendToBeVisual: true });

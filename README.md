@@ -16,7 +16,7 @@ npm run dev
 - `src/App.tsx` — чат главной, `src/components/CasePage.tsx` — панель кейса.
 - `public/assets` — картинки и анимации.
 
-Шрифт Inter (SIL OFL 1.1) подключается из пакета `@fontsource/inter`, только начертания 500 и 600 для латиницы и кириллицы.
+Шрифт [Inter 3.19](https://github.com/rsms/inter/releases/tag/v3.19) хранится в `public/fonts` по [лицензии SIL OFL 1.1](public/fonts/LICENSE.txt). В каждом из двух начертаний (500 и 600) латиница, кириллица и пунктуация собраны в один WOFF2, чтобы сохранить кернинг на границах слов.
 
 ## Календарь вкладов
 

@@ -153,7 +153,7 @@
   border-radius: 24px;
   background: none;
 }
-/* Календарь 328px, как в макете: клетки 10.24 и ширина сообщения 363 не зависят от того, как браузер отрисует подписи */
+/* При 26 неделях в 328px помещаются клетки 9,73px с промежутками 3px. */
 .bubble--contrib .contrib { width: 328px; max-width: 100%; }
 .bubble--contrib .contrib-grid {
   grid-template-columns: repeat(var(--weeks), minmax(0, 1fr));
@@ -427,6 +427,12 @@
 
 /* ---------- Живые слова: три мягких эффекта по мотивам sasi.codes, по кругу, соседние разные ---------- */
 .fx-word { white-space: nowrap; }
+@media (min-width: 768px) {
+  /* Ширина целого слова сохраняет кернинг, пока буквы движутся по отдельности. */
+  .fx-word { display: inline-block; position: relative; }
+  .fx-word::before { content: attr(data-word); visibility: hidden; }
+  .fx-letters { position: absolute; top: 0; left: 0; }
+}
 .fx-letter {
   display: inline-block;
   transform-origin: 50% 78%;

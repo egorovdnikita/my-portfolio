@@ -1,5 +1,20 @@
 /* Токены, база и календарь вкладов. Главная-чат — в chat.css, панель кейса — в case.css. */
 
+/* Inter 3.19 из макета. Кириллица, латиница и пунктуация в одном файле
+   на начертание, чтобы при смене алфавита сохранялся кернинг. */
+@font-face {
+  font-family: Inter;
+  src: url('/fonts/Inter-Medium-core.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: Inter;
+  src: url('/fonts/Inter-SemiBold-core.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+}
+
 /* Токены = переменные Figma «Портфолио / Тема» (только те, что использует главная):
    группа/имя в Figma = --группа-имя здесь. Светлая тема — :root, тёмная — data-theme="dark" */
 :root {
@@ -108,6 +123,24 @@ body {
   font-size: 14px;
   line-height: normal;
   -webkit-font-smoothing: antialiased;
+}
+
+/* Hug в Figma исключает трекинг последнего символа и округляет ширину
+   текстового слоя вверх. В группах измеряем каждую подпись отдельно.
+   Без calc-size остаётся естественная ширина, на телефоне — useMessageWidth. */
+@media (min-width: 768px) {
+  .chat-head .contact-pill,
+  .chat .preview-label,
+  .chat .bubble:not(.bubble--job, .bubble--links, .bubble--contrib),
+  .chat .job-name,
+  .chat .job-period,
+  .chat .tool,
+  .bubble--links > span:not(.inline-link),
+  .inline-link a,
+  .case-scroll .case-section .case-question,
+  .case-scroll .case-section .case-answers li {
+    width: calc-size(max-content, round(up, size + 0.04em, 1px));
+  }
 }
 
 h1,

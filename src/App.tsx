@@ -105,15 +105,17 @@ function Fx({ kind, children }: { kind: FxKind; children: string }) {
       {children.split(' ').map((word, w) => (
         <span key={w}>
           {w > 0 && ' '}
-          <span className="fx-word" aria-hidden>
-            {[...word].map((ch) => {
-              const n = i++;
-              return (
-                <span key={n} className="fx-letter" style={{ '--i': n } as React.CSSProperties}>
-                  {ch}
-                </span>
-              );
-            })}
+          <span className="fx-word" data-word={word} aria-hidden>
+            <span className="fx-letters">
+              {[...word].map((ch) => {
+                const n = i++;
+                return (
+                  <span key={n} className="fx-letter" style={{ '--i': n } as React.CSSProperties}>
+                    {ch}
+                  </span>
+                );
+              })}
+            </span>
           </span>
         </span>
       ))}
