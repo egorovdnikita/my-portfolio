@@ -249,12 +249,16 @@ const designSystem: CaseStudy = {
           media: 'brands',
           ...systemSize,
           initial: 1,
-          groups: ['Code 1', 'Code 2', 'Code 3'].map((label, brand) => ({
+          groups: [
+            { label: 'Code 1', home: '1-home', promo: '1-santa', title: 'Время Санты' },
+            { label: 'Code 2', home: '2-1', promo: '2-2', title: 'Ducky Lucky' },
+            { label: 'Code 3', home: '3-1', promo: '3-3', title: 'Турнир' },
+          ].map(({ label, home, promo, title }) => ({
             label,
-            slides: ['Главная', 'Акция', 'Турнир', 'Колесо призов'].map((screen, i) => ({
-              src: asset(`case-ds-code-${brand + 1}-${i + 1}.webp`),
-              alt: `${label} — ${screen} на компьютере и телефоне`,
-            })),
+            slides: [
+              { src: asset(`case-ds-code-${home}.webp`), alt: `${label} — Главная на компьютере и телефоне` },
+              { src: asset(`case-ds-code-${promo}.webp`), alt: `${label} — ${title} на компьютере и телефоне` },
+            ],
           })),
         },
       ],

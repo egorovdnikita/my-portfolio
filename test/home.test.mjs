@@ -222,21 +222,25 @@ test('Главная гидратируется, чат восстанавлив
     const gallery = () => container.querySelector('.case-brands + .case-gallery');
     const track = gallery().querySelector('.case-gallery-track');
     Object.defineProperty(track, 'clientWidth', { value: 552 });
-    track.scrollLeft = 2 * track.clientWidth;
+    track.scrollLeft = track.clientWidth;
     track.dispatchEvent(new window.Event('scroll'));
     const activeSlide = () => gallery().querySelector('[aria-current="true"]').getAttribute('aria-label');
-    await waitFor(() => activeSlide() === 'Слайд 3');
+    await waitFor(() => activeSlide() === 'Слайд 2');
+    const expected = [['1-home', '1-santa'], ['2-1', '2-2'], ['3-1', '3-3']];
     for (const i of [0, 2, 1]) {
       brands[i].click();
       await waitFor(() => brands[i].getAttribute('aria-pressed') === 'true');
-      assert.equal(activeSlide(), 'Слайд 3');
-      assert.equal(gallery().querySelector('.case-gallery-track').scrollLeft, 1104);
+      assert.equal(activeSlide(), 'Слайд 2');
+      assert.equal(gallery().querySelector('.case-gallery-track').scrollLeft, 552);
+      assert.equal(gallery().querySelectorAll('.case-gallery-dot').length, 2);
+      assert.ok(gallery().querySelector('.case-arrow--next').disabled);
+      assert.ok(!gallery().querySelector('.case-arrow--prev').disabled);
       const slides = gallery().querySelectorAll('img');
-      assert.equal(slides.length, 4);
-      slides.forEach((slide, j) => assert.ok(slide.src.endsWith(`case-ds-code-${i + 1}-${j + 1}.webp`)));
+      assert.equal(slides.length, 2);
+      slides.forEach((slide, j) => assert.ok(slide.src.endsWith(`case-ds-code-${expected[i][j]}.webp`)));
     }
     const systemImages = container.querySelectorAll('.case-compare img, .case-media img');
-    assert.equal(systemImages.length, 10);
+    assert.equal(systemImages.length, 8);
     for (const image of systemImages) assert.equal(image.width * 1150, image.height * 1920);
 
     await send(roleQuestion);
