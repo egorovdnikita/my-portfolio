@@ -93,6 +93,9 @@ test('Главная гидратируется, чат восстанавлив
 
     const input = await waitFor(() => document.querySelector('.case-chat-input'));
     const home = container.querySelector('.chat-surface');
+    const cashierImages = container.querySelectorAll('.case-media img');
+    assert.equal(cashierImages.length, 5);
+    for (const image of cashierImages) assert.equal(image.width * 1280, image.height * 2150);
     const close = container.querySelector('.case-close');
     const cashier = home.querySelector('a[href="#/case/1win-product"]');
     const ds = home.querySelector('a[href="#/case/1win"]');
@@ -209,6 +212,23 @@ test('Главная гидратируется, чат восстанавлив
     assert.ok(container.querySelector('.case--ds'));
     assert.equal(document.activeElement, container.querySelector('.case-close'));
     assert.equal(container.querySelector('.case-chat-turn'), null);
+
+    const compare = container.querySelector('.case-compare').closest('.case-section');
+    assert.equal(compare.querySelector('.case-section-label').textContent, 'Цель');
+    const brands = container.querySelectorAll('.case-brands button');
+    assert.equal(brands[1].getAttribute('aria-pressed'), 'true');
+    assert.ok(brands[3].disabled);
+    for (const i of [0, 2, 1]) {
+      brands[i].click();
+      await waitFor(() => brands[i].getAttribute('aria-pressed') === 'true');
+      const slides = container.querySelectorAll('.case-brands + .case-gallery img');
+      assert.equal(slides.length, 4);
+      slides.forEach((slide, j) => assert.ok(slide.src.endsWith(`case-ds-code-${i + 1}-${j + 1}.webp`)));
+    }
+    const systemImages = container.querySelectorAll('.case-compare img, .case-media img');
+    assert.equal(systemImages.length, 10);
+    for (const image of systemImages) assert.equal(image.width * 1150, image.height * 1920);
+
     await send(roleQuestion);
     assert.deepEqual(requests.at(-1), { caseId: '1win', text: roleQuestion, asked: [] });
     const failed = await send('Сколько у вас брендов?');

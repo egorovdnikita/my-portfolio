@@ -1,17 +1,12 @@
-// Кейсы «Касса» и «DS» — переписка по макету Figma «Новый сайт», кадры «Case Card — Касса» и «Case Card — DS».
+// Размеры исходников резервируют место до загрузки. Дальше высоту задаёт сама картинка.
+type FrameSize = { width: number; height: number };
+type Slide = { src: string; alt: string };
 
-/**
- * Картинка, галерея, сравнение или анимированный эмодзи над заголовком.
- * ratio — пропорция кадра из макета, например '552 / 330.1'; radius — скругление, если не 24
- */
-export type CaseMedia = (
-  | { media: 'image'; src: string; alt: string; ratio: string }
-  | { media: 'emoji'; src: string; alt: string }
-  /** background — общий неподвижный фон; слайды — прозрачные картинки размером с кадр, листаются поверх фона */
-  | { media: 'gallery'; background: string; slides: { src: string; alt: string }[]; ratio: string }
-  /** Две картинки: before слева от разделителя, after справа; разделитель со скруглёнными краями перетаскивается */
-  | { media: 'compare'; before: string; after: string; alt: string; ratio: string }
-) & { radius?: number };
+export type CaseMedia =
+  | ({ media: 'image' } & Slide & FrameSize)
+  | ({ media: 'gallery'; background?: string; slides: Slide[] } & FrameSize)
+  | ({ media: 'brands'; groups: { label: string; slides: Slide[] }[]; initial: number } & FrameSize)
+  | ({ media: 'compare'; before: string; after: string; alt: string } & FrameSize);
 
 /**
  * Секция-переписка: подпись по центру, вопрос справа, картинки и ответы слева (отступ 4px).
@@ -26,7 +21,7 @@ export type CaseSection = {
 export type CaseStudy = {
   id: string;
   /** Анимированный эмодзи над заголовком, 128×128 */
-  cover: CaseMedia;
+  cover: Slide;
   title: string;
   lead: string;
   meta: { label: string; value: string }[];
@@ -40,11 +35,12 @@ export const BEHANCE = {
   lyceum: 'https://www.behance.net/gallery/207229405/rostelekom-licej-ekzameny',
 };
 
-const RATIO = '552 / 330.1';
+const cashierSize = { width: 1720, height: 1024 };
+const systemSize = { width: 1920, height: 1150 };
 
 const cashier: CaseStudy = {
   id: '1win-product',
-  cover: { media: 'emoji', src: asset('emoji-coin.webp'), alt: 'Монета' },
+  cover: { src: asset('emoji-coin.webp'), alt: 'Монета' },
   title: 'Касса, которая не теряет платёж',
   lead: 'Пересобрал кассу iGaming-платформы: пополнение, вывод и история для фиата и крипты в одном модуле. Сбой провайдера больше не обрывает сценарий.',
   meta: [
@@ -96,7 +92,7 @@ const cashier: CaseStudy = {
           media: 'gallery',
           background: asset('case-product-cashier-bg.webp'),
           slides: [1, 2].map((i) => ({ src: asset(`case-product-deposit-${i}.webp`), alt: `Пополнение, слайд ${i}` })),
-          ratio: RATIO,
+          ...cashierSize,
         },
       ],
       answers: [
@@ -122,7 +118,7 @@ const cashier: CaseStudy = {
           media: 'gallery',
           background: asset('case-product-cashier-bg.webp'),
           slides: [1, 2].map((i) => ({ src: asset(`case-product-withdraw-${i}.webp`), alt: `Вывод, слайд ${i}` })),
-          ratio: RATIO,
+          ...cashierSize,
         },
       ],
       answers: ['Сумма к зачислению и бонусы, которые сгорят', 'Профиль не подтверждён — сразу ведём в профиль'],
@@ -130,7 +126,7 @@ const cashier: CaseStudy = {
     {
       label: 'A/B-тест',
       question: 'Быстрый или стандартный вывод?',
-      media: [{ media: 'image', src: asset('case-product-ab-v2.webp'), alt: 'Вывод: быстрый и стандартный', ratio: RATIO }],
+      media: [{ media: 'image', src: asset('case-product-ab-v2.webp'), alt: 'Вывод: быстрый и стандартный', ...cashierSize }],
       answers: [
         'Хотели переложить часть комиссии на пользователя',
         'Тест вёл дизайнер команды под моим руководством',
@@ -148,9 +144,9 @@ const cashier: CaseStudy = {
       label: 'Результат',
       question: 'Что в итоге?',
       answers: [
-        'Конверсия +15% — оплату доводят до конца',
-        'Обращений −20–40% — платежи доходят сами',
-        '8 валют — новый рынок без новой кассы',
+        { strong: 'Конверсия +15%', rest: ' — оплату доводят до конца' },
+        { strong: 'Обращений −20–40%', rest: ' — платежи доходят сами' },
+        { strong: '8 валют', rest: ' — новый рынок без новой кассы' },
       ],
     },
   ],
@@ -158,7 +154,7 @@ const cashier: CaseStudy = {
 
 const designSystem: CaseStudy = {
   id: '1win',
-  cover: { media: 'emoji', src: asset('emoji-robot.webp'), alt: 'Робот' },
+  cover: { src: asset('emoji-robot.webp'), alt: 'Робот' },
   title: 'Одна система для четырёх брендов',
   lead: 'Вместе с дизайн-лидом перестроил дизайн-систему White-Label продуктов: общий Foundation, брендовые библиотеки поверх него и процесс от задачи до Storybook.',
   meta: [
@@ -181,6 +177,15 @@ const designSystem: CaseStudy = {
     {
       label: 'Цель',
       question: 'Зачем это бизнесу?',
+      media: [
+        {
+          media: 'compare',
+          before: asset('case-ds-libraries-1.webp'),
+          after: asset('case-ds-libraries-2.webp'),
+          alt: 'Продуктовые библиотеки двух брендов',
+          ...systemSize,
+        },
+      ],
       answers: ['Новый бренд — без новой разработки', 'Команда не делает одну работу четыре раза'],
     },
     {
@@ -196,22 +201,6 @@ const designSystem: CaseStudy = {
     {
       label: 'Решение 1 · Архитектура',
       question: 'Какие три слоя библиотек?',
-      media: [
-        {
-          media: 'compare',
-          before: asset('case-cover-ds-jetton.webp'),
-          after: asset('case-cover-ds-tonplay.webp'),
-          alt: 'Продуктовые библиотеки двух брендов',
-          ratio: '552 / 330',
-        },
-        {
-          media: 'image',
-          src: asset('case-ds-architecture.webp'),
-          alt: 'Схема библиотек: Foundation → Core бренда → Product',
-          ratio: '552 / 534.6',
-          radius: 17.4,
-        },
-      ],
       answers: ['Foundation → Core бренда → Product', 'Каждый слой берёт только из нижнего'],
     },
     {
@@ -220,12 +209,18 @@ const designSystem: CaseStudy = {
       media: [
         {
           media: 'gallery',
-          background: asset('case-ds-gallery-bg.webp'),
-          slides: [1, 2, 3, 4].map((i) => ({ src: asset(`case-ds-gallery-${i}.webp`), alt: `Токены, слайд ${i}` })),
-          ratio: RATIO,
+          slides: ['Background', 'Content Button', 'Typography', 'Modal'].map((name, i) => ({
+            src: asset(`case-ds-tokens-${i + 1}.webp`),
+            alt: `Токены — ${name}`,
+          })),
+          ...systemSize,
         },
       ],
-      answers: ['348 переменных в 7 коллекциях', 'Режим бренда меняет цвет, шрифт и скругления', 'Цвет — Primitive → Semantic → Component'],
+      answers: [
+        '348 переменных в 7 коллекциях',
+        'Режим бренда меняет цвет, шрифт и скругления',
+        { strong: 'Цвет', rest: ' — Primitive → Semantic → Component' },
+      ],
     },
     {
       label: 'Решение 3 · Связь с кодом',
@@ -251,17 +246,22 @@ const designSystem: CaseStudy = {
       question: 'Что в итоге?',
       media: [
         {
-          media: 'compare',
-          before: asset('case-ds-compare-A1.webp'),
-          after: asset('case-ds-compare-B1.webp'),
-          alt: 'Одни экраны в двух брендах',
-          ratio: '552 / 282.6',
+          media: 'brands',
+          ...systemSize,
+          initial: 1,
+          groups: ['Code 1', 'Code 2', 'Code 3'].map((label, brand) => ({
+            label,
+            slides: ['Главная', 'Акция', 'Турнир', 'Колесо призов'].map((screen, i) => ({
+              src: asset(`case-ds-code-${brand + 1}-${i + 1}.webp`),
+              alt: `${label} — ${screen} на компьютере и телефоне`,
+            })),
+          })),
         },
       ],
       answers: [
-        'Бренд за 1–2 недели — рынок открываем быстрее',
-        'Launch Kit — продукт стартует не с нуля',
-        'Макеты вдвое быстрее — и меньше правок на ревью',
+        { strong: 'Бренд за 1–2 недели', rest: ' — рынок открываем быстрее' },
+        { strong: 'Launch Kit', rest: ' — продукт стартует не с нуля' },
+        { strong: 'Макеты вдвое быстрее', rest: ' — и меньше правок на ревью' },
       ],
     },
   ],

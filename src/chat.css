@@ -286,9 +286,8 @@
   top: 15.5px;
   left: 13.14px;
   width: 100%;
-  aspect-ratio: 1;
+  aspect-ratio: auto 1;
   border-radius: 24px;
-  object-fit: cover;
   opacity: 0.5;
   transform: rotate(2deg);
   transition: transform 0.3s ease;
@@ -299,15 +298,14 @@
   overflow: hidden;
   border-radius: 24px;
   background: var(--bg-bubble);
+  transition: transform 0.3s ease;
 }
+.preview:hover .preview-card { transform: scale(1.03); }
 .preview-img {
   display: block;
   width: 100%;
-  aspect-ratio: 1;
-  object-fit: cover;
-  transition: transform 0.3s ease;
+  aspect-ratio: auto 1;
 }
-.preview:hover .preview-img { transform: scale(1.03); }
 .preview-label {
   position: absolute;
   left: 8px;
@@ -456,7 +454,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .compose-btn::after { animation: none; }
-  .preview-img { transition: none; }
+  .preview-card { transition: none; }
   .fx-letter { animation: none; }
   .day-title,
   .bubble,

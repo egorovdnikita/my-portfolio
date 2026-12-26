@@ -119,7 +119,7 @@ export function CasePage({ study, closing, onClose }: Props) {
 
           <article key={study.id} className="case-article">
             <div className="case-cover">
-              <Media item={study.cover} loading="eager" />
+              <img src={study.cover.src} alt={study.cover.alt} width={128} height={128} />
             </div>
 
             <section className="case-group case-intro">
@@ -179,33 +179,40 @@ function Section({ section }: { section: CaseSection }) {
   );
 }
 
-type Loading = 'eager' | 'lazy';
+function Media({ item }: { item: CaseMedia }) {
+  if (item.media === 'compare') return <Compare item={item} />;
+  if (item.media === 'brands') return <BrandGallery item={item} />;
+  if (item.media === 'gallery') return <Gallery {...item} />;
+  return (
+    <div className="case-media">
+      <img src={item.src} alt={item.alt} width={item.width} height={item.height} loading="lazy" decoding="async" draggable={false} />
+    </div>
+  );
+}
 
-/** Обложка грузится сразу, картинки секций — когда подходят к экрану. Скругление и обводка — из данных кейса */
-function Media({ item, loading = 'lazy' }: { item: CaseMedia; loading?: Loading }) {
-  if (item.media === 'emoji') {
-    return (
-      <div className="case-emoji-cover">
-        <img src={item.src} alt={item.alt} width={128} height={128} />
+function BrandGallery({ item }: { item: Extract<CaseMedia, { media: 'brands' }> }) {
+  const [selected, setSelected] = useState(item.initial);
+  const group = item.groups[selected];
+  return (
+    <>
+      <div className="case-brands" role="group" aria-label="Бренд">
+        {item.groups.map(({ label }, i) => (
+          <button key={label} type="button" aria-pressed={i === selected} onClick={() => setSelected(i)}>
+            {label}
+          </button>
+        ))}
+        <button type="button" disabled>Soon</button>
       </div>
-    );
-  }
-  if (item.media === 'image') {
-    return (
-      <div className="case-media" style={{ aspectRatio: item.ratio, borderRadius: item.radius }}>
-        <img src={item.src} alt={item.alt} loading={loading} decoding="async" draggable={false} />
-      </div>
-    );
-  }
-  if (item.media === 'compare') return <Compare item={item} loading={loading} />;
-  return <Gallery background={item.background} slides={item.slides} ratio={item.ratio} />;
+      <Gallery key={group.label} slides={group.slides} width={item.width} height={item.height} />
+    </>
+  );
 }
 
 /**
  * Сравнение: две картинки со скруглением 24 у каждой половины и щелью 2px между ними, как в макете.
  * Скруглённый изгиб едет вместе с разделителем; тянется мышью, пальцем и стрелками
  */
-function Compare({ item, loading }: { item: Extract<CaseMedia, { media: 'compare' }>; loading: Loading }) {
+function Compare({ item }: { item: Extract<CaseMedia, { media: 'compare' }> }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState(50);
 
@@ -235,12 +242,12 @@ function Compare({ item, loading }: { item: Extract<CaseMedia, { media: 'compare
     <div
       ref={boxRef}
       className="case-compare"
-      style={{ aspectRatio: item.ratio, ['--pos' as string]: `${pos}%` }}
+      style={{ ['--pos' as string]: `${pos}%` }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
     >
-      <img className="case-compare-img case-compare-after" src={item.after} alt={item.alt} loading={loading} decoding="async" draggable={false} />
-      <img className="case-compare-img case-compare-before" src={item.before} alt="" loading={loading} decoding="async" draggable={false} />
+      <img className="case-compare-img case-compare-after" src={item.after} alt={item.alt} width={item.width} height={item.height} loading="lazy" decoding="async" draggable={false} />
+      <img className="case-compare-img case-compare-before" src={item.before} alt="" width={item.width} height={item.height} loading="lazy" decoding="async" draggable={false} />
       <span
         className="case-compare-handle"
         role="slider"
@@ -262,44 +269,40 @@ function Compare({ item, loading }: { item: Extract<CaseMedia, { media: 'compare
   );
 }
 
-/** Галерея: фон неподвижен, листаются только телефоны — свайпом, прокруткой и точками внизу, как в макете */
-function Gallery({
-  background,
-  slides,
-  ratio,
-}: {
-  background: string;
-  slides: { src: string; alt: string }[];
-  ratio: string;
-}) {
+type GalleryProps = Omit<Extract<CaseMedia, { media: 'gallery' }>, 'media'>;
+
+function Gallery({ background, slides, width, height }: GalleryProps) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
 
   const goTo = (i: number) => {
     const track = trackRef.current;
     if (!track) return;
-    track.scrollTo({ left: i * track.clientWidth, behavior: 'smooth' });
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    track.scrollTo({ left: i * track.clientWidth, behavior: reduced ? 'instant' : 'smooth' });
   };
 
   const onScroll = () => {
     const track = trackRef.current;
-    if (track) setActive(Math.round(track.scrollLeft / track.clientWidth));
+    if (!track?.clientWidth) return;
+    const index = Math.round(track.scrollLeft / track.clientWidth);
+    setActive(Math.max(0, Math.min(slides.length - 1, index)));
   };
 
   return (
-    <div className="case-media case-gallery" role="group" aria-roledescription="галерея">
+    <div className="case-gallery" role="group" aria-roledescription="галерея" aria-label={slides[active].alt}>
       <div
         ref={trackRef}
-        className="case-gallery-track"
-        style={{ backgroundImage: `url(${background})`, aspectRatio: ratio }}
+        className="case-media case-gallery-track"
+        style={background ? { backgroundImage: `url(${background})` } : undefined}
         onScroll={onScroll}
       >
         {slides.map((slide) => (
-          <div key={slide.src} className="case-gallery-slide">
-            <img src={slide.src} alt={slide.alt} loading="lazy" decoding="async" draggable={false} />
-          </div>
+          <img key={slide.src} src={slide.src} alt={slide.alt} width={width} height={height} loading="lazy" decoding="async" draggable={false} />
         ))}
       </div>
+      <button type="button" className="case-arrow case-arrow--prev" aria-label="Предыдущий слайд" disabled={active === 0} onClick={() => goTo(active - 1)} />
+      <button type="button" className="case-arrow case-arrow--next" aria-label="Следующий слайд" disabled={active === slides.length - 1} onClick={() => goTo(active + 1)} />
       <div className="case-gallery-dots">
         {slides.map((slide, i) => (
           <button

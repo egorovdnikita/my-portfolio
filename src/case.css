@@ -30,8 +30,8 @@ html.is-locked body { background: var(--bg-page-case); }
   width: min(616px, calc(50% + 8px));
   display: flex;
   flex-direction: column;
-  gap: 8px; /* под карточкой — поле вопроса, как в макете: отступ 8, снизу 20 */
-  padding: 8px 8px 20px;
+  gap: 8px;
+  padding: 8px;
   animation: case-in 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .case.is-closing { animation: case-out 0.2s ease-in forwards; }
@@ -177,7 +177,7 @@ html.is-locked body { background: var(--bg-page-case); }
   line-height: round(calc(1.4 * 1em), 1px); /* как в Figma: 14 → 20, 16 → 22, 17 → 24 */
 }
 
-/* ---------- Картинки, галереи, сравнение: блок с отступом 8, скругление 24, обводка 1px внутрь ---------- */
+/* ---------- Картинки, галереи и сравнение ---------- */
 
 /* Блок картинок и ответов внутри секции — через 4, как Content в макете */
 .case-content { display: flex; flex-direction: column; gap: 4px; }
@@ -187,17 +187,44 @@ html.is-locked body { background: var(--bg-page-case); }
   border-radius: 24px;
   background: var(--bg-card);
 }
-.case-media > img {
+.case-media > img,
+.case-compare-img {
   display: block;
   width: 100%;
-  height: 100%;
-  object-fit: cover;
+  height: auto;
+  min-width: 0;
 }
 
+.case-brands {
+  display: flex;
+  gap: 4px;
+  padding-bottom: 4px;
+}
+.case-brands button {
+  width: 80px;
+  min-width: 0;
+  height: 38px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text-primary) 8%, transparent);
+  font-size: 16px;
+  line-height: 22px;
+  letter-spacing: -0.04em;
+  font-weight: 600;
+}
+.case-brands button[aria-pressed="true"] {
+  color: var(--static-white);
+  background: var(--accent-base);
+  box-shadow: none;
+}
+.case-brands button:disabled { opacity: 0.32; cursor: default; }
+
+.case-gallery { position: relative; }
 .case-gallery-track {
   display: flex;
-  background-size: cover;
+  align-items: flex-start;
+  background-size: contain;
   background-position: center;
+  background-repeat: no-repeat;
   overflow-x: auto;
   overflow-y: hidden;
   scroll-snap-type: x mandatory;
@@ -205,21 +232,36 @@ html.is-locked body { background: var(--bg-page-case); }
   scrollbar-width: none;
 }
 .case-gallery-track::-webkit-scrollbar { display: none; }
-/* Фон трека не прокручивается вместе со слайдами; слайд — прозрачный PNG размером с кадр */
-.case-gallery-slide {
-  position: relative;
+.case-gallery-track > img {
   flex: 0 0 100%;
-  height: 100%;
   scroll-snap-align: start;
   scroll-snap-stop: always;
 }
-.case-gallery-slide img {
+.case-arrow {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 48px;
+  border-radius: 999px;
+  background: var(--bg-bubble);
+  box-shadow: 0 0 0 4px var(--bg-panel);
+  color: var(--icon-strong);
 }
+.case-arrow--prev { left: -16px; }
+.case-arrow--next { right: -16px; }
+.case-arrow::before {
+  content: '';
+  display: block;
+  width: 20px;
+  height: 15px;
+  margin: auto;
+  background: currentColor;
+  mask: url('/assets/ic-gallery-arrow.svg') center / contain no-repeat;
+}
+.case-arrow--prev::before { transform: rotate(180deg); }
+.case-arrow:disabled { cursor: default; }
+.case-arrow:disabled::before { opacity: 0.32; }
 /* Точки: плашка 16 высотой, активная 32×8, остальные 8×8, 12px от низа */
 .case-gallery-dots {
   position: absolute;
@@ -245,6 +287,8 @@ html.is-locked body { background: var(--bg-page-case); }
 
 .case-compare {
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   cursor: ew-resize;
   touch-action: pan-y;
   user-select: none;
@@ -252,12 +296,7 @@ html.is-locked body { background: var(--bg-page-case); }
 /* Каждая половина — своя картинка со скруглением 24 со всех сторон и щелью 2px у разделителя:
    изгиб едет вместе с разделителем */
 .case-compare-img {
-  position: absolute;
-  inset: 0;
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+  grid-area: 1 / 1;
   pointer-events: none;
 }
 .case-compare-before { clip-path: inset(0 calc(100% - var(--pos) + 1px) 0 0 round 24px); }
@@ -411,9 +450,7 @@ html.is-locked body { background: var(--bg-page-case); }
 .case-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .case-meta-item { gap: 3px; background: var(--bg-bubble); }
 .case--ds .case-meta-item { gap: 6px; }
-.case-emoji-cover { height: 192px; display: flex; justify-content: center; padding: 32px 0; }
-.case-emoji-cover img { width: 128px; height: 128px; object-fit: contain; }
-.case-cover { padding: 0 8px; }
+.case-cover { display: flex; justify-content: center; padding: 32px 8px; }
 .case-close { top: 16px; right: 16px; }
 .case-section { display: flex; flex-direction: column; gap: 12px; }
 .case-section-label { padding-bottom: 8px; text-align: center; color: var(--text-muted); font-size: 13px; font-weight: 600; line-height: 15px; }
@@ -448,10 +485,12 @@ html.is-locked body { background: var(--bg-page-case); }
 .case-answers li:last-child::before { left: -7px; }
 .case-answers li:last-child::after { left: -26px; }
 .case-question::before { right: -7px; transform: scaleX(-1); }
-.case-question::after { right: -26px; transform: scaleX(-1); }
+.case-question::after { width: 16px; right: -16px; transform: scaleX(-1); }
 
 @media (max-width: 767px) {
   .case-group { padding-left: 16px; padding-right: 16px; }
+  .case-arrow--prev { left: -12px; }
+  .case-arrow--next { right: -12px; }
 }
 
 /* ---------- Вопросы к кейсу: та же переписка, подсказки-чипы и поле как кнопка «Написать» ---------- */
@@ -485,7 +524,7 @@ html.is-locked body { background: var(--bg-page-case); }
 @keyframes case-chat-dot { 0%, 60%, 100% { opacity: 0.4; transform: none; } 30% { opacity: 1; transform: translateY(-3px); } }
 
 
-/* Поле ввода — отдельная плашка 64px под карточкой кейса, в 8px от неё и в 20px от низа экрана */
+/* Поле ввода — отдельная плашка 64px под карточкой кейса, в 8px от неё и в 8px от низа экрана */
 .case-dock:empty { display: none; }
 .case-chat-form {
   display: flex;
@@ -539,7 +578,7 @@ html.is-locked body { background: var(--bg-page-case); }
     .case-section-label,
     .case-question,
     .case-answers li,
-    .case-media,
+    .case-media:not(.case-gallery-track),
     .case-gallery,
     .case-compare,
     .case-chat-typing {
@@ -547,7 +586,7 @@ html.is-locked body { background: var(--bg-page-case); }
       animation-timeline: view(block 0px calc(80px + env(safe-area-inset-bottom)));
       animation-range: entry 0% entry calc(100% + 40px);
     }
-    .case-media,
+    .case-media:not(.case-gallery-track),
     .case-gallery,
     .case-compare { animation-name: edge-in-fade; }
   }
